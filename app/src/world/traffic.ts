@@ -32,6 +32,7 @@ export interface AmbientCar {
   opposite: boolean
   s: Float32Array // arc length per DT step over the loop
   brake: Uint8Array // 1 while braking or held at a stop
+  lat: Float32Array // lateral offset per DT step: changes while going round something
 }
 
 export function phase(j: Junction, t: number) {
@@ -109,21 +110,43 @@ interface Spec {
   opposite: boolean
 }
 
+/** Something on the road the background traffic must not drive through, in the frame of one path. */
+export interface Obstacle {
+  /** where it is at time t (arc length, lateral offset), with half length and half width; null when absent */
+  at: (t: number) => { s: number; o: number; hl: number; hw: number; v: number } | null
+  /** 'pass': stopped for a while, cars change lane round it; 'yield': a person or animal crossing, cars
+   * wait; 'queue': a closed lane cars queue behind (the crash, until police clear it) */
+  mode: 'pass' | 'yield' | 'queue'
+  /** which carriageway it is on: 0 = the route, 1 = the other one */
+  on: 0 | 1
+}
+
+const LENGTH: Record<AmbientCar['kind'], number> = { car: 4.4, auto: 2.7, bike: 2.0 }
+const HALF_W: Record<AmbientCar['kind'], number> = { car: 0.9, auto: 0.72, bike: 0.42 }
+const CLEAR = 0.3 // lateral clearance kept from anything beside or ahead, metres
+
 /** Simulate the background traffic for one loop. Scripted cars are leaders the others react to. */
 export function simulateTraffic(
   specs: Spec[],
   path: Path,
   path2: Path | null,
   junctions: Junction[],
+  /** the scripted cars (yours and the car ahead): they never yield; `on` is their carriageway */
   scripted: { s: Float32Array; lane: (t: number) => number }[],
   loop: number,
-  /** lanes closed by something stopped in them (a crash), until a time in the loop */
-  blocks: { s: number; lane: number; until: number }[] = [],
+  obstacles: Obstacle[] = [],
+  /** lanes on each carriageway, as offsets: where a car may move to go round something */
+  laneSets: [number[], number[]] = [[-3.5, 0, 3.5], [-3.5, 0, 3.5]],
+  /** a two-way road: path2 is the route reversed, so the scripted cars can be seen head-on from it */
+  twoWay = false,
 ): AmbientCar[] {
   const n = Math.ceil(loop / DT) + 1
   const WARM = 30 // seconds simulated before the loop starts, so queues are already formed
-  const cars = specs.map((sp) => ({ ...sp, v0: sp.v, p: sp.opposite && path2 ? path2 : path, s: sp.s0 - sp.v * WARM, v: sp.v }))
-  const out: AmbientCar[] = specs.map((sp) => ({ kind: sp.kind, lane: sp.lane, opposite: sp.opposite && !!path2, s: new Float32Array(n), brake: new Uint8Array(n) }))
+  const cars = specs.map((sp) => {
+    const p = sp.opposite && path2 ? path2 : path
+    return { ...sp, v0: sp.v, p, on: (p === path ? 0 : 1) as 0 | 1, s: sp.s0 - sp.v * WARM, v: sp.v, lat: sp.lane, home: sp.lane, target: sp.lane, len: LENGTH[sp.kind], hw: HALF_W[sp.kind] }
+  })
+  const out: AmbientCar[] = specs.map((sp) => ({ kind: sp.kind, lane: sp.lane, opposite: sp.opposite && !!path2, s: new Float32Array(n), brake: new Uint8Array(n), lat: new Float32Array(n) }))
   const stops = (p: Path) =>
     junctions.flatMap((j) => {
       const s = p === path ? j.sPath : j.sPath2
@@ -138,69 +161,135 @@ export function simulateTraffic(
   const B = 3
   const GAP = 2.2
   const HEAD = 1.1
-  const LEN = 4.6
+  const SHIFT = 1.1 // m/s sideways while changing lane
 
-  // lanes: cars on the same carriageway within 1.6 m of the same offset follow one another
-  const laneKey = (c: (typeof cars)[number]) => `${c.p === path ? 0 : 1}:${Math.round(c.lane)}`
-  const lanes = new Map<string, number[]>()
-  cars.forEach((c, i) => {
-    const k = laneKey(c)
-    if (!lanes.has(k)) lanes.set(k, [])
-    lanes.get(k)!.push(i)
-  })
-  const gapOf = new Float64Array(cars.length)
-  const vLeadOf = new Float64Array(cars.length)
+  const order: [number[], number[]] = [cars.flatMap((c, i) => (c.on === 0 ? [i] : [])), cars.flatMap((c, i) => (c.on === 1 ? [i] : []))]
+  const rank = new Int32Array(cars.length)
   const nextV = new Float64Array(cars.length)
   const nextA = new Float64Array(cars.length)
+  const overlap = (o1: number, h1: number, o2: number, h2: number) => Math.abs(o1 - o2) < h1 + h2 + CLEAR
 
   const steps = Math.round((loop + WARM) / DT)
   for (let k = 0; k <= steps; k++) {
     const t = k * DT - WARM
     const idx = Math.round(t / DT)
-    // leader of each car: the next one round its lane, after sorting by position on the loop
-    for (const ids of lanes.values()) {
-      const L = cars[ids[0]].p.length
-      const pos = (i: number) => ((cars[i].s % L) + L) % L
-      ids.sort((x, y) => pos(x) - pos(y))
-      for (let q = 0; q < ids.length; q++) {
-        const i = ids[q]
-        if (ids.length < 2) {
-          gapOf[i] = Infinity
-          continue
+    const tc = Math.max(0, t) // obstacles and scripted cars before the loop: as at its start
+    const step = Math.min(scripted[0].s.length - 2, Math.round(tc / DT))
+    // obstacles where they are now, and where people and animals will be over the next 2.5 s
+    const obsNow = obstacles.map((ob) => {
+      const now = ob.at(tc)
+      if (!now) return null
+      if (ob.mode !== 'yield') return { ...now, lo: now.o - now.hw, hi: now.o + now.hw }
+      let lo = now.o - now.hw
+      let hi = now.o + now.hw
+      for (let dt = 0.5; dt <= 2.5; dt += 0.5) {
+        const f = ob.at(tc + dt)
+        if (f) {
+          lo = Math.min(lo, f.o - f.hw)
+          hi = Math.max(hi, f.o + f.hw)
         }
-        const lead = ids[(q + 1) % ids.length]
-        gapOf[i] = ahead(cars[i].s, cars[lead].s, L) - LEN
-        vLeadOf[i] = cars[lead].v
       }
+      return { ...now, lo, hi }
+    })
+    // cars on each carriageway sorted by position along it
+    for (const on of [0, 1] as const) {
+      const ids = order[on]
+      const L = on === 0 ? path.length : (path2 ?? path).length
+      const pos = (j: number) => ((cars[j].s % L) + L) % L
+      ids.sort((x, y) => pos(x) - pos(y))
+      ids.forEach((j, q) => (rank[j] = q))
     }
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i]
       const L = c.p.length
-      let gap = gapOf[i]
-      let vLead = vLeadOf[i]
-      // the scripted cars, which never yield
-      if (c.p === path && t >= 0) {
-        const step = Math.min(scripted[0].s.length - 2, Math.round(t / DT))
+      let gap = Infinity
+      let vLead = c.v0
+      const lead = (d: number, v: number) => {
+        if (d < gap) {
+          gap = d
+          vLead = v
+        }
+      }
+      // other background cars on this carriageway that overlap sideways: walk forward through the
+      // cars sorted by position until 150 m ahead
+      const ord = order[c.on]
+      const me = rank[i]
+      for (let q = 1; q < ord.length; q++) {
+        const j = ord[(me + q) % ord.length]
+        const o = cars[j]
+        const d = ahead(c.s, o.s, L)
+        if (d > 150) break
+        if (overlap(c.lat, c.hw, o.lat, o.hw)) lead(d - (c.len + o.len) / 2, o.v)
+      }
+      // the scripted cars, which never yield (seen head-on from the other side of a two-way road)
+      if (t >= 0) {
         for (const sc of scripted) {
-          if (Math.abs(sc.lane(t) - c.lane) > 1.6) continue
           const sNow = sc.s[step]
-          const d = ahead(c.s, sNow, L) - LEN
-          if (d < 200 && d < gap) {
-            gap = d
-            vLead = (sc.s[step + 1] - sNow) / DT
+          const vs = (sc.s[step + 1] - sNow) / DT
+          if (c.on === 0) {
+            if (!overlap(c.lat, c.hw, sc.lane(t), 0.9)) continue
+            const d = ahead(c.s, sNow, L)
+            if (d < 200) lead(d - (c.len + 4.4) / 2, vs)
+          } else if (twoWay) {
+            if (!overlap(c.lat, c.hw, -sc.lane(t), 0.9)) continue
+            const d = ahead(c.s, L - sNow, L)
+            if (d < 200) lead(d - (c.len + 4.4) / 2, -vs)
           }
         }
       }
-      // a closed lane: queue behind it until it is cleared
-      if (c.p === path) {
-        for (const b of blocks) {
-          if (t >= b.until || Math.abs(b.lane - c.lane) > 1.6) continue
-          const d = ahead(c.s, b.s, L) - LEN / 2
-          if (d < 400 && d < gap) {
-            gap = Math.max(0.1, d)
-            vLead = 0
-          }
+      // obstacles: wait behind them, or go round the ones that will stay a while
+      let blocking: { s: number; hl: number } | null = null
+      obstacles.forEach((ob, q) => {
+        const now = obsNow[q]
+        if (!now || ob.on !== c.on) return
+        const d = ahead(c.s, now.s, L) - now.hl - c.len / 2
+        if (d > 160 || d < -now.hl * 2 - c.len) return
+        const beside = Math.abs(c.lat - (now.lo + now.hi) / 2) < c.hw + (now.hi - now.lo) / 2 + CLEAR
+        if (!beside) return
+        if (ob.mode === 'yield') lead(Math.max(0.1, d - 1.5), 0)
+        else lead(Math.max(0.1, d), now.v)
+        if (ob.mode === 'pass' && d < 70) blocking = { s: now.s, hl: now.hl }
+      })
+      // lane change: round something that will stay, when the next lane is clear; back home after
+      const lanes = laneSets[c.on]
+      const freeAt = (lane: number, sFrom: number, sTo: number, obsTo = sTo) =>
+        cars.every((o, j) => j === i || o.p !== c.p || !overlap(lane, c.hw, o.lat, o.hw) || (() => {
+          const d = ahead(c.s, o.s, L)
+          const rel = d > L / 2 ? d - L : d
+          // a car coming up behind needs room to slow down for us
+          const behindRoom = sFrom - Math.max(0, o.v - c.v) * 1.5
+          return rel < behindRoom || rel > sTo
+        })()) &&
+        (c.on !== 0 || t < 0 || scripted.every((sc) => {
+          if (!overlap(lane, c.hw, sc.lane(t), 0.9) && !overlap(lane, c.hw, sc.lane(Math.min(loop - 0.01, t + 3)), 0.9)) return true
+          const d = ahead(c.s, sc.s[step], L)
+          const rel = d > L / 2 ? d - L : d
+          return rel < sFrom - 12 || rel > sTo
+        })) &&
+        obstacles.every((ob, q) => {
+          const now = obsNow[q]
+          if (!now || ob.on !== c.on) return true
+          if (Math.abs(lane - (now.lo + now.hi) / 2) >= c.hw + (now.hi - now.lo) / 2 + CLEAR) return true
+          const d = ahead(c.s, now.s, L)
+          const rel = d > L / 2 ? d - L : d
+          return rel < sFrom - now.hl || rel > obsTo + now.hl
+        })
+      // make way: a faster car coming up behind in this lane (yours or the car ahead, which never
+      // slow down for background traffic) gets the lane
+      if (!blocking && c.on === 0 && t >= 0)
+        for (const sc of scripted) {
+          if (!overlap(c.lat, c.hw, sc.lane(t), 0.9) && !overlap(c.lat, c.hw, sc.lane(Math.min(loop - 0.01, t + 2)), 0.9)) continue
+          const behind = ahead(sc.s[step], c.s, L)
+          const vs = (sc.s[step + 1] - sc.s[step]) / DT
+          if (behind < 45 && vs > c.v - 0.3) blocking = { s: c.s, hl: 0 }
         }
+      const b = blocking as { s: number; hl: number } | null
+      if (b && c.target === c.lat) {
+        const alt = lanes.filter((l) => Math.abs(l - c.lat) > 1).sort((x, y) => Math.abs(x - c.lat) - Math.abs(y - c.lat) || y - x)
+        const pick = alt.find((l) => Math.abs(l - c.lat) < 4.6 && freeAt(l, -9, 22, 70))
+        if (pick !== undefined) c.target = pick
+      } else if (!b && c.target !== c.home && c.lat === c.target && freeAt(c.home, -9, 22, 45)) {
+        c.target = c.home
       }
       // red or amber ahead: a stopped car at the stop line, unless too close to stop safely
       for (const st of stopsOf.get(c.p) ?? []) {
@@ -209,23 +298,24 @@ export function simulateTraffic(
         const light = lightAt(st.j, t, 'main')
         if (light === 'green') continue
         if (light === 'amber' && d < (c.v * c.v) / (2 * B) + 1) continue
-        if (d < gap) {
-          gap = Math.max(0.1, d)
-          vLead = 0
-        }
+        lead(Math.max(0.1, d), 0)
       }
       const sStar = GAP + c.v * HEAD + (c.v * (c.v - vLead)) / (2 * Math.sqrt(A * B))
       const r = c.v / c.v0
       let a = A * (1 - r * r * r * r - (gap === Infinity ? 0 : (Math.max(0, sStar) / Math.max(0.1, gap)) ** 2))
-      a = Math.max(-8, Math.min(A, a))
+      a = Math.max(-9, Math.min(A, a))
       nextV[i] = Math.max(0, c.v + a * DT)
       nextA[i] = a
     }
     for (let i = 0; i < cars.length; i++) {
-      cars[i].v = nextV[i]
-      cars[i].s += nextV[i] * DT
+      const c = cars[i]
+      c.v = nextV[i]
+      c.s += nextV[i] * DT
+      const dl = c.target - c.lat
+      c.lat = Math.abs(dl) <= SHIFT * DT ? c.target : c.lat + Math.sign(dl) * SHIFT * DT
       if (t >= -DT / 2 && idx >= 0 && idx < n) {
-        out[i].s[idx] = cars[i].s
+        out[i].s[idx] = c.s
+        out[i].lat[idx] = c.lat
         out[i].brake[idx] = nextA[i] < -1 || nextV[i] < 0.4 ? 1 : 0
       }
     }

@@ -56,13 +56,15 @@ describe('signals and background traffic', () => {
         for (let b = a + 1; b < world.traffic.length; b++) {
           const A = world.traffic[a]
           const B = world.traffic[b]
-          if (A.opposite !== B.opposite || A.lane !== B.lane) continue
+          // cars side by side (in the same lane right now, including while changing lane)
+          if (A.opposite !== B.opposite || Math.abs(A.lat[i] - B.lat[i]) > 1.9) continue
           const L = (A.opposite ? world.path2! : world.path).length
-          const d = Math.abs(((A.s[i] - B.s[i]) % L + L + L / 2) % L - L / 2)
+          const len = { car: 4.4, auto: 2.7, bike: 2.0 }
+          const d = Math.abs(((A.s[i] - B.s[i]) % L + L + L / 2) % L - L / 2) - (len[A.kind] + len[B.kind]) / 2
           worst = Math.min(worst, d)
         }
     }
     console.log('closest same-lane spacing', worst.toFixed(2), 'm, loop', LOOP)
-    expect(worst).toBeGreaterThan(4)
+    expect(worst).toBeGreaterThan(0.3) // bumper to bumper, never overlapping
   })
 })

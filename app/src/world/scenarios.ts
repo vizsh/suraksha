@@ -50,7 +50,7 @@ export interface Marks {
   debris?: number
   water?: { s0: number; s1: number; off0: number; off1: number } // standing water on the road
   manhole?: { s: number; off: number } // an open manhole
-  stalled?: { s: number; off: number; paint?: string }[] // stopped cars with hazard lights
+  stalled?: { s: number; off: number; paint?: string; until?: number }[] // stopped cars with hazard lights, towed away at `until`
   cattle?: { s: number; off0: number; off1: number; t0: number; t1: number; lying?: boolean }[]
   wrongWay?: { s0: number; t0: number; speed: number; off: number } // a rider against the traffic
   speedBreaker?: number
@@ -98,7 +98,7 @@ export interface ScenarioDef {
   start: (length: number) => number
   egoSpeed: (t: number) => number
   egoLane: (t: number) => number
-  scout: { gap: number; speed: (t: number) => number; lane: number }
+  scout: { gap: number; speed: (t: number) => number; lane: number | ((t: number) => number) }
   /** the place the views centre on, metres from the start */
   focus: number
   marks: Marks
@@ -285,7 +285,12 @@ const orchardSchool: ScenarioDef = {
   egoSpeed: (t) =>
     10 - 3 * (smooth(ramp(t, 14.6, 15.6)) - smooth(ramp(t, 16.6, 17.6))) - 10 * smooth(ramp(t, 18, 23.5)) + 6 * smooth(ramp(t, 30.5, 33)) + 3 * smooth(ramp(t, 35, 38)),
   egoLane: (t) => -2 + 2.8 * smooth(ramp(t, 6, 8.5)) - 2.8 * smooth(ramp(t, 12.5, 14.5)) + 2.8 * smooth(ramp(t, 31, 33)) - 2.8 * smooth(ramp(t, 42, 44)),
-  scout: { gap: 70, speed: (t) => 9 - 7 * smooth(ramp(t, 20.5, 22)) + 6 * smooth(ramp(t, 29, 32)), lane: 0.8 },
+  scout: {
+    gap: 70,
+    speed: (t) => 9 - 7 * smooth(ramp(t, 20.5, 22)) + 6 * smooth(ramp(t, 29, 32)),
+    // keeps left; pulls out to pass the double-parked van, and again to pass the school bus
+    lane: (t) => -2 + 2.8 * (smooth(ramp(t, 2.2, 3.7)) - smooth(ramp(t, 6, 7.5)) + smooth(ramp(t, 17, 18.5)) - smooth(ramp(t, 22.2, 23.6))),
+  },
   focus: S.bus,
   marks: { bus: { s: S.bus, off: -2.6, paint: '#f2b705' }, stalled: [{ s: S.van, off: -2.6, paint: '#e8e6df' }], speedBreaker: S.breaker, crossings: kids },
   advice: [
@@ -409,12 +414,12 @@ const asmCrash: ScenarioDef = {
   start: () => 760,
   egoSpeed: (t) => 12 - 7 * smooth(ramp(t, 12, 17)) + 6 * smooth(ramp(t, 33, 38)),
   egoLane: (t) => 0 - 3.5 * smooth(ramp(t, 14, 17)) + 3.5 * smooth(ramp(t, 40, 43)),
-  scout: { gap: 80, speed: (t) => 12 - 9 * smooth(ramp(t, 3, 5)) + 5 * smooth(ramp(t, 9, 12)), lane: 0 },
+  scout: { gap: 80, speed: (t) => 12 - 9 * smooth(ramp(t, 3, 5)) + 5 * smooth(ramp(t, 9, 12)), lane: -3.5 },
   focus: K.crash,
   marks: {
     stalled: [
-      { s: K.crash, off: 0.3, paint: '#8c2f24' },
-      { s: K.crash + 6, off: 1.2, paint: '#d6d7d3' },
+      { s: K.crash, off: 0.3, paint: '#8c2f24', until: 39 },
+      { s: K.crash + 6, off: 1.2, paint: '#d6d7d3', until: 39 },
     ],
     debris: K.crash - 4,
     crossings: [],

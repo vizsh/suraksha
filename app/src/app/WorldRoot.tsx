@@ -8,12 +8,19 @@ import { useAtmos } from '../world/atmos'
 import type { CorridorData } from '../world/corridor'
 
 let corridor: CorridorData | null = null
+// a world takes a few hundred milliseconds to simulate; keep each one, so switching back is instant
+const built = new Map<string, ReturnType<typeof buildWorld>>()
 
 /** Build the world for the scenario on the shared clock, and set the scenario's time and weather. */
 function applyScenario(data: CorridorData, setWorld: (w: ReturnType<typeof buildWorld>) => void, atmos = true) {
   const id = currentScenario()
   const sc = scenarioById(id)
-  setWorld(buildWorld(data, sc.id))
+  let w = built.get(sc.id)
+  if (!w) {
+    w = buildWorld(data, sc.id)
+    built.set(sc.id, w)
+  }
+  setWorld(w)
   if (atmos) {
     const a = useAtmos.getState()
     a.setTime(sc.time)

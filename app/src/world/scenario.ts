@@ -3,7 +3,7 @@
 // defined in scenarios.ts; this file turns one into positions and timings.
 import { ROAD_WIDTH, buildRisk, chainRoad, Path, type CorridorData, type RiskField, type V2 } from './corridor'
 import { LOOP } from './clock'
-import { buildJunctions, simulateTraffic, type AmbientCar, type Junction } from './traffic'
+import { buildJunctions, simulateTraffic, type AmbientCar, type Junction, type Obstacle } from './traffic'
 import { EGO_PLATE, SCOUT_PLATE, scenarioById, type Crossing, type Marks, type ScenarioDef, type ScenarioId, type ScriptManoeuvre, type ScriptObs } from './scenarios'
 
 export { LOOP, EGO_PLATE, SCOUT_PLATE }
@@ -50,6 +50,10 @@ export interface World {
   marks: Marks
   /** your car's lane offset at time t */
   egoLane: (t: number) => number
+  /** the car ahead's lane offset at time t */
+  scoutLane: (t: number) => number
+  /** things on the road the traffic goes round or waits for, in the route's frame */
+  obstacles: Obstacle[]
   /** arc length (absolute) of the place the views centre on */
   focusS: number
   /** half the carriageway width: the kerb is about here */
@@ -84,6 +88,100 @@ function rand(seed: number) {
 /** Offset of someone crossing, at time t. */
 export function crossingOffset(c: Crossing, t: number) {
   return c.from + (c.to - c.from) * ramp(t, c.t0, c.t1)
+}
+
+/** Everything standing or moving on the road that traffic must not drive through, as obstacles. */
+function roadObstacles(sc: ScenarioDef, sStart: number, L: number, mirror: boolean): Obstacle[] {
+  const m = sc.marks
+  const out: Obstacle[] = []
+  const fixed = (s: number, o: number, hl: number, hw: number, until = Infinity, mode: Obstacle['mode'] = 'pass') =>
+    out.push({ on: 0, mode, at: (t) => (t < until ? { s: sStart + s, o, hl, hw, v: 0 } : null) })
+  if (m.bus) fixed(m.bus.s, m.bus.off, 5.8, 1.28)
+  m.stalled?.forEach((st) => fixed(st.s, st.off, 2.3, 1.0, st.until ?? Infinity))
+  // six cones from 4 m before the barricade mark, stepping in from the kerb
+  if (m.barricade !== undefined) fixed(m.barricade + 1.5, -3.9, 6, 1.7)
+  if (m.manhole) fixed(m.manhole.s, m.manhole.off, 0.9, 0.8)
+  m.cattle?.forEach((c) => {
+    const moving = c.off1 !== c.off0
+    out.push({
+      on: 0,
+      mode: moving ? 'yield' : 'pass',
+      at: (t) => {
+        const k = ramp(t, c.t0, c.t1)
+        const o = c.off0 + (c.off1 - c.off0) * k
+        // walking across: long across the road; lying down: about square
+        return { s: sStart + c.s, o, hl: moving ? 0.6 : 1.1, hw: moving ? 1.1 : 0.9, v: 0 }
+      },
+    })
+  })
+  m.crossings.forEach((c) =>
+    out.push({ on: 0, mode: 'yield', at: (t) => (t > c.t0 - 2 && t < c.t1 + 3 ? { s: sStart + c.s, o: crossingOffset(c, t), hl: 0.45, hw: 0.45, v: 0 } : null) }),
+  )
+  if (m.wrongWay) {
+    const ww = m.wrongWay
+    out.push({ on: 0, mode: 'pass', at: (t) => (t >= ww.t0 ? { s: sStart + ww.s0 - ww.speed * (t - ww.t0), o: ww.off, hl: 1.0, hw: 0.45, v: -ww.speed } : null) })
+  }
+  ;(sc.traffic.blocks ?? []).forEach((b) => out.push({ on: 0, mode: 'queue', at: (t) => (t < b.until ? { s: sStart + b.s, o: b.lane, hl: 3, hw: 1.2, v: 0 } : null) }))
+  // on a two-way road the same things stand in the way of the oncoming traffic, seen from its side
+  if (mirror)
+    for (const ob of [...out])
+      out.push({ on: 1, mode: ob.mode, at: (t) => {
+        const f = ob.at(t)
+        return f ? { ...f, s: L - f.s, o: -f.o, v: -f.v } : null
+      } })
+  return out
+}
+
+const LEN: Record<string, number> = { car: 4.4, auto: 2.7, bike: 2.0 }
+const HW: Record<string, number> = { car: 0.9, auto: 0.72, bike: 0.42 }
+
+/** Indices of background cars that touch a scripted car, an obstacle or each other at any moment. */
+export function trafficConflicts(
+  traffic: AmbientCar[],
+  L: number,
+  scripted: { s: Float32Array; lane: (t: number) => number }[],
+  obstacles: Obstacle[],
+  twoWay: boolean,
+): Set<number> {
+  const bad = new Set<number>()
+  const n = traffic[0]?.s.length ?? 0
+  const wrap = (d: number) => ((((d + L / 2) % L) + L) % L) - L / 2
+  for (let k = 0; k < n; k += 2) {
+    const t = k * DT
+    // everything in the route's frame
+    const pos = traffic.map((a) => {
+      const s = a.opposite ? L - a.s[k] : a.s[k]
+      const o = a.opposite ? -a.lat[k] : a.lat[k]
+      return { s, o, l: LEN[a.kind], w: HW[a.kind], opp: a.opposite }
+    })
+    const others: { s: number; o: number; l: number; w: number; opp: boolean | null; yieldTo: boolean }[] = []
+    for (const sc of scripted) others.push({ s: sc.s[k], o: sc.lane(t), l: 4.4, w: 0.9, opp: null, yieldTo: false })
+    for (const ob of obstacles) {
+      if (ob.on !== 0) continue
+      const f = ob.at(t)
+      if (f) others.push({ s: f.s, o: f.o, l: f.hl * 2, w: f.hw, opp: null, yieldTo: true })
+    }
+    for (let i = 0; i < pos.length; i++) {
+      const a = pos[i]
+      if (a.opp && !twoWay) continue // the other carriageway: nothing scripted there
+      for (const b of others) {
+        if (Math.abs(wrap(a.s - b.s)) < (a.l + b.l) / 2 + 0.3 && Math.abs(a.o - b.o) < a.w + b.w + 0.05) bad.add(i)
+      }
+    }
+    // car against car: only neighbours along the road can touch, so sort by position first
+    const ids = pos.map((_, i) => i).sort((x, y) => (((pos[x].s % L) + L) % L) - (((pos[y].s % L) + L) % L))
+    for (let q = 0; q < ids.length; q++)
+      for (let r = 1; r < Math.min(ids.length, 8); r++) {
+        const i = ids[q]
+        const j = ids[(q + r) % ids.length]
+        const a = pos[i]
+        const b = pos[j]
+        if (Math.abs(wrap(a.s - b.s)) > 12) break
+        if (a.opp !== b.opp && !twoWay) continue
+        if (Math.abs(wrap(a.s - b.s)) < (a.l + b.l) / 2 + 0.2 && Math.abs(a.o - b.o) < a.w + b.w) bad.add(Math.max(i, j))
+      }
+  }
+  return bad
 }
 
 export function buildWorld(data: CorridorData, id?: ScenarioId | string): World {
@@ -158,6 +256,9 @@ export function buildWorld(data: CorridorData, id?: ScenarioId | string): World 
     zones.push({ id: `zone-${zones.length}`, pos: pk.p, value: pk.value, label, why })
   }
 
+  const scoutLane = typeof sc.scout.lane === 'number' ? ((v: number) => () => v)(sc.scout.lane) : sc.scout.lane
+  const obstacles = roadObstacles(sc, sStart, path.length, !!sc.traffic.oncoming?.length && !!path2)
+
   // background traffic: the same random draw for every scenario, so car a3 is always car a3
   const rr = rand(47)
   const kinds: AmbientCar['kind'][] = ['car', 'car', 'car', 'auto', 'bike', 'car', 'bike', 'car', 'auto']
@@ -172,22 +273,34 @@ export function buildWorld(data: CorridorData, id?: ScenarioId | string): World 
   })
   const signals = data.points.filter((f) => f.kind === 'traffic_signals')
   const junctions = buildJunctions(signals, path, path2, [egoS, scoutS])
-  const traffic = simulateTraffic(
-    specs,
-    path,
-    path2,
-    junctions,
-    [
-      { s: egoS, lane: sc.egoLane },
-      { s: scoutS, lane: () => sc.scout.lane },
-    ],
-    LOOP,
-    (sc.traffic.blocks ?? []).map((b) => ({ s: sStart + b.s, lane: b.lane, until: b.until })),
-  )
+  const scripted = [
+    { s: egoS, lane: sc.egoLane },
+    { s: scoutS, lane: scoutLane },
+  ]
+  const twoWay = !!oncoming.length && !!path2
+  const laneSets: [number[], number[]] = [lanes, oncoming.length ? oncoming : lanes]
+  // Simulate, then look for any background car that would still touch your car, the car ahead,
+  // something standing on the road, or another car. Move those elsewhere on the road and simulate
+  // again; the few that still conflict are left out. Nothing on screen ever drives through anything.
+  let traffic: AmbientCar[] = []
+  const keep = specs.map((_, i) => i)
+  const ROUNDS = 4
+  for (let round = 0; round < ROUNDS; round++) {
+    const run = keep.map((i) => specs[i])
+    traffic = simulateTraffic(run, path, path2, junctions, scripted, LOOP, obstacles, laneSets, twoWay)
+    const bad = trafficConflicts(traffic, path.length, scripted, obstacles, twoWay)
+    ;(globalThis as { __rounds?: string[] }).__rounds?.push(`${sc.id} r${round} bad ${bad.size}`)
+    if (!bad.size) break
+    if (round === ROUNDS - 1) {
+      traffic = traffic.filter((_, q) => !bad.has(q))
+      break
+    }
+    bad.forEach((q) => (specs[keep[q]].s0 += 53 + 17 * round))
+  }
 
   const kind = data.roads.find((rd) => rd.name && sc.route.test(rd.name))?.kind ?? 'primary'
   const halfWidth = (ROAD_WIDTH[kind] ?? 12) / 2
-  return { data, scenario: sc, path, path2, risk, sStart, egoS, scoutS, script, manoeuvres, zones, junctions, traffic, marks: sc.marks, egoLane: sc.egoLane, focusS: sStart + sc.focus, halfWidth }
+  return { data, scenario: sc, path, path2, risk, sStart, egoS, scoutS, script, manoeuvres, zones, junctions, traffic, marks: sc.marks, egoLane: sc.egoLane, scoutLane, obstacles, focusS: sStart + sc.focus, halfWidth }
 }
 
 /** Absolute arc length of the ego car along the route. */
@@ -218,9 +331,19 @@ const AGENTS: Agent[] = []
 export function sampleAgents(w: World, t: number): Agent[] {
   const { path, sStart, marks } = w
   AGENTS.length = 0
-  const put = (id: string, kind: AgentKind, s: number, off: number, connected: boolean, extra: Partial<Agent> = {}, on: Path = path, turn = 0) => {
+  // slope: sideways metres per metre along the road, so a car changing lane points where it is going
+  const put = (id: string, kind: AgentKind, s: number, off: number, connected: boolean, extra: Partial<Agent> = {}, on: Path = path, turn = 0, slope = 0) => {
     const p = on.at(s, off)
-    AGENTS.push({ id, kind, x: p.x, z: p.z, heading: p.heading + turn, connected, ...extra })
+    let heading = p.heading
+    if (Math.abs(slope) > 1e-3) {
+      const q = on.at(s + 2, off + slope * 2)
+      heading = Math.atan2(q.x - p.x, q.z - p.z)
+    }
+    AGENTS.push({ id, kind, x: p.x, z: p.z, heading: heading + turn, connected, ...extra })
+  }
+  const laneSlope = (lane: (t: number) => number, tab: Float32Array) => {
+    const ds = lookup(tab, Math.min(LOOP - 0.01, t + 0.25)) - lookup(tab, Math.max(0, t - 0.25))
+    return ds > 0.2 ? (lane(Math.min(LOOP - 0.01, t + 0.25)) - lane(Math.max(0, t - 0.25))) / ds : 0
   }
   const braking = (tab: Float32Array) => {
     const a = lookup(tab, Math.max(0, t - 0.15))
@@ -228,8 +351,8 @@ export function sampleAgents(w: World, t: number): Agent[] {
     const c = lookup(tab, Math.min(LOOP - 0.01, t + 0.15))
     return (c - b - (b - a)) / (0.15 * 0.15) < -1
   }
-  put('ego', 'car', lookup(w.egoS, t), w.egoLane(t), true, { role: 'ego', brake: braking(w.egoS) })
-  put('scout', 'car', lookup(w.scoutS, t), w.scenario.scout.lane, true, { role: 'scout', brake: braking(w.scoutS) })
+  put('ego', 'car', lookup(w.egoS, t), w.egoLane(t), true, { role: 'ego', brake: braking(w.egoS) }, path, 0, laneSlope(w.egoLane, w.egoS))
+  put('scout', 'car', lookup(w.scoutS, t), w.scoutLane(t), true, { role: 'scout', brake: braking(w.scoutS) }, path, 0, laneSlope(w.scoutLane, w.scoutS))
   if (marks.bus) put('bus', 'bus', sStart + marks.bus.s, marks.bus.off, false, { paint: marks.bus.paint })
   marks.crossings.forEach((c, i) => {
     if (t > c.t0 - 2 && t < c.t1 + 3) put(i ? `ped${i}` : 'ped', 'ped', sStart + c.s, crossingOffset(c, t), false, { height: c.height, shirt: c.shirt })
@@ -237,7 +360,7 @@ export function sampleAgents(w: World, t: number): Agent[] {
   if (marks.barricade !== undefined) for (let i = 0; i < 6; i++) put(`cone${i}`, 'cone', sStart + marks.barricade - 4 + i * 2.2, -5.4 + i * 0.6, false)
   // stopped cars with their hazard lights flashing
   const hazard = Math.floor(t * 1.6) % 2 === 0
-  marks.stalled?.forEach((st, i) => put(`stalled${i}`, 'car', sStart + st.s, st.off, false, { role: 'stalled', brake: hazard, paint: st.paint }, path, i % 2 ? 0.08 : -0.12))
+  marks.stalled?.forEach((st, i) => (st.until ?? Infinity) > t && put(`stalled${i}`, 'car', sStart + st.s, st.off, false, { role: 'stalled', brake: hazard, paint: st.paint }, path, i % 2 ? 0.08 : -0.12))
   marks.cattle?.forEach((c, i) => {
     const k = ramp(t, c.t0, c.t1)
     const off = c.off0 + (c.off1 - c.off0) * k
@@ -252,7 +375,11 @@ export function sampleAgents(w: World, t: number): Agent[] {
   }
   w.traffic.forEach((a, i) => {
     const k = Math.min(a.s.length - 1, Math.round(t / DT))
-    put(`a${i}`, a.kind, lookup(a.s, t), a.lane, i % 3 === 0, { role: 'ambient', brake: a.brake[k] === 1 }, a.opposite && w.path2 ? w.path2 : path)
+    const k0 = Math.max(0, k - 3)
+    const k1 = Math.min(a.s.length - 1, k + 3)
+    const ds = a.s[k1] - a.s[k0]
+    const slope = ds > 0.2 ? (a.lat[k1] - a.lat[k0]) / ds : 0
+    put(`a${i}`, a.kind, lookup(a.s, t), lookup(a.lat, t), i % 3 === 0, { role: 'ambient', brake: a.brake[k] === 1 }, a.opposite && w.path2 ? w.path2 : path, 0, slope)
   })
   return AGENTS
 }

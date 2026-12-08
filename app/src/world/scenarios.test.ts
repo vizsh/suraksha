@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, sampleAgents } from './scenario'
+import { buildWorld, sampleAgents, trafficConflicts } from './scenario'
 import { SCENARIOS } from './scenarios'
 import { fuse } from '../engine/fusion'
 import { implicitObstacles } from '../engine/implicit'
@@ -64,5 +64,44 @@ describe.each(SCENARIOS.map((s) => [s.id] as const))('scenario %s', (id) => {
     }
     console.log(`${id}: confirmed ${[...seen].join(', ')}`)
     for (const k of kinds) expect(seen.has(k), `${k} never confirmed`).toBe(true)
+  })
+
+  it('no background car touches a scripted car, anything on the road, or another car', () => {
+    const scripted = [{ s: world.egoS, lane: world.egoLane }, { s: world.scoutS, lane: world.scoutLane }]
+    const twoWay = !!world.scenario.traffic.oncoming?.length && !!world.path2
+    const bad = trafficConflicts(world.traffic, world.path.length, scripted, world.obstacles, twoWay)
+    expect([...bad], `${id}: background cars in conflict`).toEqual([])
+    // and nearly all the traffic is still there
+    expect(world.traffic.length).toBeGreaterThan((world.scenario.traffic.count ?? 64) * 0.8)
+  })
+
+  it('the car ahead never drives through anything on the road', () => {
+    const SIZE: Record<string, [number, number]> = { car: [4.4, 1.8], bus: [11.6, 2.55], ped: [0.6, 0.6], cow: [2.1, 0.9], bike: [2.0, 0.8] }
+    for (let t = 0; t < 48; t += 0.1) {
+      const agents = sampleAgents(world, t)
+      const sc = agents.find((a) => a.id === 'scout')!
+      const ps = world.path.project(sc.x, sc.z)
+      for (const a of agents) {
+        if (a.id === 'scout' || a.id === 'ego' || a.role === 'ambient' || a.kind === 'cone') continue
+        const pa = world.path.project(a.x, a.z)
+        const [l, w] = SIZE[a.kind] ?? SIZE.car
+        const along = Math.abs(pa.s - ps.s) - (l + 4.4) / 2
+        const across = Math.abs(pa.offset - ps.offset) - (w + 1.8) / 2
+        expect(Math.max(along, across), `${id} t=${t.toFixed(1)}: car ahead into ${a.id}`).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it('cars point where they are going while changing lane', () => {
+    let turned = false
+    for (let t = 0; t < 48; t += 0.5)
+      for (const a of sampleAgents(world, t)) {
+        if (a.kind === 'ped' || a.kind === 'cow' || a.id === 'wrongway' || a.role === 'stalled') continue
+        const p = world.path.project(a.x, a.z)
+        const road = (a.id.startsWith('a') && world.traffic[+a.id.slice(1)]?.opposite && world.path2 ? world.path2 : world.path).at(p.s, 0).heading
+        const d = Math.abs(Math.atan2(Math.sin(a.heading - road), Math.cos(a.heading - road)))
+        if (d > 0.02 && d < 0.5) turned = true
+      }
+    expect(turned || id === 'asm-monsoon').toBe(true)
   })
 })
