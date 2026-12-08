@@ -1,5 +1,19 @@
 # Changelog
 
+## Common-sense traffic and an interactive in-dash screen (2026-12-08)
+
+- **Nothing drives through anything any more.** A check of every vehicle against everything else, every 0.1 s across the five scenarios, found hundreds of overlaps: background cars drove through the stopped bus, the barricade cones, stalled and crashed cars and cattle, and past crossing people. Traffic now sees everything on the road as an obstacle. Cars change lane round things that stay (checking the next lane and the speed of cars coming up behind, then moving back), wait for people and animals crossing (looking 2.5 s ahead at where they will be), and move over for a faster car approaching from behind. Cars point where they are going while they change lane. After simulating, any background car that would still touch something is moved and re-simulated. New tests check every car against everything in every scenario.
+- **Scenario fixes:** in the school run the car ahead keeps left instead of riding the centre line, and pulls out only to pass the double-parked van and the school bus. In the crash, it keeps to lane 1 clear of the wreck, and the wrecks are towed when police clear the lane at 39 s. Each built world is cached, so switching back to a scenario is instant.
+- **In-dash screen, now interactive:**
+  - **Tap an alert for the evidence:** every source (newest message from each, and how many it sent), confidence, state, distance and seconds away, why it is critical or an advisory, and **Still there** / **Not there**, which send real evidence to the engine. Tapping a hazard on the lane view opens the same sheet.
+  - **One-tap reports** from the map: pothole, water, debris or stalled car, sent from your car's position and lane, with a toast that follows the report from noticed to confirmed. Every other screen sees it.
+  - **Stopping-distance envelope** on the lane view: a band to where you could stop (dry or wet, ×1.25 at night) and a fainter one to where a warning turns critical; red when a hazard is inside it.
+  - **Network feed** in the cluster: the latest message from each car, phone or camera about your route, with its age.
+  - **Voice alerts** on the status bar, each warning spoken once with the chime on the hazard's side.
+  - **Drive summary** at the end of the loop: hazards warned about, how many reached critical, the earliest warning, and your reports.
+- **In-dash map fixes:** the route ribbon follows your lane (it ran down the road's centre line, so it disagreed with the lane view), the map camera sits lower so lanes read, and day and dusk scenarios render the map in daylight.
+- Plan for what comes next: [docs/NEXT_FUNCTIONALITY.md](docs/NEXT_FUNCTIONALITY.md).
+
 ## Scenarios, gaze-aware driver monitor, dashcam playback, in-dash and phone redesign (2026-11-27)
 
 - **Five scenarios on three real roads**, chosen from a chip on every surface or the command palette, shared across linked devices: night on JVLR (the original story), monsoon on Adi Shankaracharya Marg (water hiding an open manhole), a school morning on Orchard Avenue (children behind a school bus), late night on JVLR (cattle and a wrong-way rider), and a rush-hour crash on Adi Shankaracharya Marg (lane closed and reopened by the city). Each sets the road, hour, rain, traffic, what stands on the road, lane advice, story moments and film shots. New on the road: stalled cars with flashing hazards, cows (standing and lying), a wrong-way motorcycle, children, standing floodwater, an open manhole, an unpainted speed breaker and crash debris. Background traffic now handles two-way roads and queues behind a closed lane. Tests check every scenario: your car never passes through anything, and every hazard is confirmed by the engine from its own evidence. Ideas for more: [docs/SCENARIOS.md](docs/SCENARIOS.md).

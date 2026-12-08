@@ -2,7 +2,7 @@
 
 The prototype plays one 48 s loop at a time. Choose it from the chip next to the brand on any surface, or from the command palette (Ctrl K, "scenario"). The choice rides on the shared clock, so every linked device switches, and the loop restarts from its first second.
 
-Each scenario is a script in [app/src/world/scenarios.ts](../app/src/world/scenarios.ts): a real road from the OSM extract, where your car starts, how it drives, what is on the road, and every sensor report with its time. Tests in [scenarios.test.ts](../app/src/world/scenarios.test.ts) check, for each one, that your car never passes through anything over the whole loop, and that every hazard it describes is confirmed by the fusion engine from its own evidence.
+Each scenario is a script in [app/src/world/scenarios.ts](../app/src/world/scenarios.ts): a real road from the OSM extract, where your car starts, how it drives, what is on the road, and every sensor report with its time. Tests in [scenarios.test.ts](../app/src/world/scenarios.test.ts) check, for each one, that neither your car nor the car ahead passes through anything over the whole loop, that no background car touches a scripted car, anything on the road or another car, and that every hazard it describes is confirmed by the fusion engine from its own evidence.
 
 | Scenario | Road | Hour | What goes wrong | How the network finds it |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@ Each scenario is a script in [app/src/world/scenarios.ts](../app/src/world/scena
 | Monsoon: water hides an open manhole | Adi Shankaracharya Marg, by Powai Hospital | Dusk, rain | Knee-deep water; a car stalled in it; an open manhole under the water | Resident photo, a wheel slip, a dashcam; swerves and the car ahead; a resident report, then two cars drop a wheel into it |
 | School morning: children behind the school bus | Orchard Avenue, Hiranandani | Day | Children crossing from behind a stopped school bus; double-parked van; unpainted speed breaker | Crossing guard app, car ahead, your camera; swerves, a dashcam and a resident; three cars' accelerometers over two days plus a dashcam |
 | Late night: cattle in the lane, a rider against the traffic | JVLR, eastern stretch | Night | Two cows off the median in lane 3; a motorcycle riding the wrong way in the kerb lane | A resident, swerves, the car ahead and an oncoming car; the car ahead tracks the rider, swerves, and a city camera |
-| Morning rush: a crash ahead | Adi Shankaracharya Marg, northbound | Day | Two cars collide in lane 2; glass and a bumper on the road; lane closed, then cleared | A wall of harsh braking; two dashcams and a resident; traffic police close the lane; the tow truck clears it |
+| Morning rush: a crash ahead | Adi Shankaracharya Marg, northbound | Day | Two cars collide in lane 2; glass and a bumper on the road; lane closed, then cleared (the wrecks are towed at 39 s) | A wall of harsh braking; two dashcams and a resident; traffic police close the lane; the tow truck clears it |
 
 What changes per scenario: the route, the time of day and rain, background traffic (lanes, two-way roads, queues behind a closed lane), what stands on the road (bus, stalled cars with flashing hazards, cows, a wrong-way rider, crossing children, standing water, an open manhole, a speed breaker, crash debris), the cockpit's lane advice, the command palette's story moments, and film mode's six shots.
 

@@ -12,7 +12,7 @@ A virtual V2X network that turns the cars and phones already on Indian roads int
 ![three.js](https://img.shields.io/badge/three.js-r187-1c2226?style=flat-square&logo=threedotjs&logoColor=e7e3d9)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-1c2226?style=flat-square&logo=typescript&logoColor=e7e3d9)
 ![Vite](https://img.shields.io/badge/Vite-8-1c2226?style=flat-square&logo=vite&logoColor=e7e3d9)
-![Tests](https://img.shields.io/badge/tests-34_passing-1f6fb2?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-95_passing-1f6fb2?style=flat-square)
 ![Deploy](https://img.shields.io/badge/deploy-Vercel-1c2226?style=flat-square&logo=vercel&logoColor=e7e3d9)
 
 **Maruti Suzuki Innovation × IIT Bombay E-Summit Ideathon 2026** · AI, IoT and Intelligent Urban Mobility
@@ -25,7 +25,7 @@ A virtual V2X network that turns the cars and phones already on Indian roads int
 
 ## The problem
 
-In 2022, **1,68,491 people died on India's roads**: one every three minutes (MoRTH, *Road Accidents in India 2022*). Much of what kills is out of sight at the moment it matters:
+In 2023, **1,72,890 people died on India's roads**: one every three minutes, 35,203 of them pedestrians (MoRTH, *Road Accidents in India 2023*). Much of what kills is out of sight at the moment it matters:
 
 - a pedestrian stepping out from behind a stopped bus
 - a barricade put up overnight that is on no map
@@ -61,7 +61,11 @@ Everything below runs in the prototype today. Routes are in brackets; press `Ctr
 | **Confidence-aware alerts** | Confirmed hazards are named ("Unmarked barricade, lane 1, 54 m"); single reports are said as "possible"; predicted risks name their history |
 | **See-through view** | When the car ahead sees what you cannot, its view appears in your windshield display |
 | **Lane guidance** | "Bus stopped in lane 1 ahead. Move to lane 2" before the last second |
-| **Voice and directional chimes** | Spoken alerts; the chime comes from the side of the road the threat is on |
+| **Voice and directional chimes** | Spoken alerts in the cockpit and on the in-dash screen; the chime comes from the side of the road the threat is on |
+| **Why this warning?** (`/car`) | Tap an alert for its evidence: every source, confidence, distance and seconds away, and why it is critical. Answer **Still there** or **Not there**, and the engine takes it as evidence |
+| **One-tap reports from the dash** (`/car`) | Pothole, water, debris or stalled car, sent from your car's position and lane; follow it from noticed to confirmed |
+| **Stopping-distance envelope** (`/car`) | The lane view draws where you could stop (wet, night) and where a warning turns critical, red when a hazard is inside |
+| **Network feed and drive summary** (`/car`) | The latest message from each car, phone or camera about your route; at the end of a drive, what you were warned about and how early |
 | **Driver monitoring** | Webcam fatigue detection on device (eye closure, microsleep, yawns); a microsleep also warns cars nearby |
 | **Safer route** | Real routes compared by risk per km, not only time, with the hazards on each named |
 | **Monsoon warning** | Waterlogging advisories at low points before heavy rain arrives |
@@ -99,7 +103,7 @@ Everything below runs in the prototype today. Routes are in brackets; press `Ctr
 
 | Feature | What it does |
 |---|---|
-| **City twin** (`/twin`) | Real satellite imagery of Powai, 352 OSM buildings, X-ray sensor wave, risk terrain, near-miss heat, day, dusk, night, rain and "Live Powai" weather, working traffic signals with queuing traffic and brake lights, bus shelters, three roadside tree species, Powai lake as reflective water, humid haze, road wear and rooftop water tanks, a LiDAR point-cloud mode, and film mode for recording the pitch |
+| **City twin** (`/twin`) | Real satellite imagery of Powai, 352 OSM buildings, X-ray sensor wave, risk terrain, near-miss heat, day, dusk, night, rain and "Live Powai" weather, working traffic signals with queuing traffic and brake lights, traffic that changes lane round blockages and waits for people and animals (tested never to overlap anything), bus shelters, three roadside tree species, Powai lake as reflective water, humid haze, road wear and rooftop water tanks, a LiDAR point-cloud mode, and film mode for recording the pitch |
 | **Scroll story** (`/`) | One continuous camera move from the city to street level while the scenario plays |
 | **Fusion Lab** | Add evidence and watch the real engine decide, with an autoplay for the pitch |
 | **One car vs the network** | Drag a divider between what your car sees and what the network knows |
@@ -111,7 +115,7 @@ Everything below runs in the prototype today. Routes are in brackets; press `Ctr
 
 ### What earlier warning buys
 
-In the prototype's own scenario, the car ahead and an oncoming car confirm the pedestrian behind the bus **4.6 seconds before the driver's own camera can see them** (22.9 s against 27.5 s). At 40 km/h that is about **51 metres** of extra warning, roughly twice the 26 metres a car needs to react and stop on a dry road. The same holds for a barricade around a curve or a pothole under water: the hazard is known before it is visible.
+In the prototype's own scenario, the car ahead sees the pedestrian behind the bus at 22.3 s, so your car is first warned (as "possible") **5.2 seconds before its own camera can see them** at 27.5 s; the oncoming car confirms it at 22.9 s, **4.6 seconds** early. At 40 km/h, 4.6 s is about **51 metres** of extra warning, roughly twice the 26 metres a car needs to react and stop on a dry road. The same holds for a barricade around a curve or a pothole under water: the hazard is known before it is visible.
 
 ### Why it can scale in India
 
@@ -201,7 +205,7 @@ One shared world, eight live surfaces. Every device follows the same scenario se
 
 | Real in the prototype | Simulated for the demo |
 |---|---|
-| Threat Intelligence Engine: association, fusion, decay, lifecycle, implicit obstacles, driver relevance (unit-tested) | Vehicle tracks on JVLR and their dashcam detections |
+| Threat Intelligence Engine: association, fusion, decay, lifecycle, implicit obstacles, driver relevance (unit-tested) | Vehicle tracks and their dashcam detections (background traffic is a car-following simulation with lane changes and yielding) |
 | OpenStreetMap roads, lanes, 352 buildings, signals and bus stops of Powai | Crash history behind the predicted risk zones (labelled synthetic) |
 | Esri satellite imagery; Google photoreal 3D tiles when a key is set | Resident reports and swerve events inside the scripted scenario |
 | Live weather from Open-Meteo (rain lengthens stopping distance) | |
@@ -269,7 +273,7 @@ sequenceDiagram
 
 ## The Threat Intelligence Engine
 
-Every input is an observation: kind, place, time, source, confidence. The engine is pure TypeScript in [`app/src/engine`](app/src/engine) with 20 unit tests.
+Every input is an observation: kind, place, time, source, confidence. The engine is pure TypeScript in [`app/src/engine`](app/src/engine) with 22 unit tests; scenarios, traffic, the detection gate and gaze maths add 73 more.
 
 **Evidence from one source** decays with a half-life that depends on the hazard (seconds for a pedestrian, weeks for a pothole):
 
@@ -372,6 +376,7 @@ docs/                      architecture, engine, design, data, demo, roadmap, pl
 | [DETECTION](docs/DETECTION.md) | On-device hazard detection: models, gate, limits |
 | [DEMO](docs/DEMO.md) | The 7-minute pitch, multi-device setup, deployment |
 | [ROADMAP](docs/ROADMAP.md) | Next features: real functionality and visual upgrades |
+| [NEXT_FUNCTIONALITY](docs/NEXT_FUNCTIONALITY.md) | Prototype plan: common-sense realism, real interactions, the in-dash screen |
 | [LIVE_DRIVE](docs/LIVE_DRIVE.md) | Planned: running it in a real car (phone, OBD-II, head unit) |
 | [SCENARIOS](docs/SCENARIOS.md) | The five scenarios, what each tests, and ideas for more |
 | [TEST_VIDEOS](docs/TEST_VIDEOS.md) | Real dashcam footage to test Dashcam AI with, by hazard |
@@ -384,6 +389,6 @@ docs/                      architecture, engine, design, data, demo, roadmap, pl
 
 ## Credits
 
-Map data © OpenStreetMap contributors (ODbL). Satellite imagery: Esri, Maxar, Earthstar Geographics and the GIS user community. Weather: Open-Meteo. HDRIs and textures: Poly Haven (CC0). Walking figure: CesiumMan by Cesium (CC-BY 4.0) via the Khronos glTF sample assets. Statistic: Ministry of Road Transport and Highways, *Road Accidents in India 2022*.
+Map data © OpenStreetMap contributors (ODbL). Satellite imagery: Esri, Maxar, Earthstar Geographics and the GIS user community. Weather: Open-Meteo. HDRIs and textures: Poly Haven (CC0). Walking figure: CesiumMan by Cesium (CC-BY 4.0) via the Khronos glTF sample assets. Statistics: Ministry of Road Transport and Highways, *Road Accidents in India 2023*.
 
 Built for the Maruti Suzuki Innovation × IIT Bombay E-Summit Ideathon, 2026. Maruti Suzuki and Suzuki Connect are named as the intended deployment context; this is an independent student prototype.

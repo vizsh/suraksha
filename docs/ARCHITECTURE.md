@@ -40,6 +40,7 @@ flowchart TB
 |---|---|
 | `world/corridor.ts` | Loads `public/data/corridor.json` (OSM in local metres), `Path` with `at()` and `project()`, risk field and isolines (d3-contour) |
 | `world/scenario.ts` | Builds the world: chains JVLR into a route, ego and scout speed profiles, scripted sensor reports and manoeuvres, predicted risk zones, `sampleAgents(t)` |
+| `world/traffic.ts` | Signals and background traffic, simulated once per world: car-following (IDM), stops at red, lane changes round obstacles, yielding to people and animals, making way for faster cars. `scenario.ts` turns the scenario's bus, cones, stalled cars, cattle, crossings and closed lanes into obstacles, then re-seeds any car that would still touch something (`trafficConflicts`) |
 | `world/store.ts` | Every tick (6 Hz): current loop's scripted observations + user events → implicit obstacles → `fuse()` → views projected onto the route → driver feed |
 
 The scenario does **not** script threat states. It scripts what each sensor reports and when; the engine decides what is noticed, confirmed or resolved. User events (phone reports, shakes, operator actions, fatigue alerts) enter the same pipeline.
