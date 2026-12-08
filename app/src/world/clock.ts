@@ -86,31 +86,38 @@ export function loopIndex() {
   return Math.floor(engineNow() / LOOP_MS)
 }
 
+/** A stamp for a change made here: now, but always after the current state (a clock stamped
+ * ahead of this device's, by another device or an old tab, must not lock the controls). */
+function nextStamp() {
+  return Math.max(Date.now(), state.stamp + 1)
+}
+
 /** Jump to second t of the current loop, keeping play or pause. */
 export function seek(t: number) {
   const target = loopStart() + Math.max(0, Math.min(LOOP - 0.01, t)) * 1000
   const now = Date.now()
+  const stamp = nextStamp()
   applyClock(
     state.paused
-      ? { ...state, pausedAt: target, stamp: now }
-      : { offsetMs: now - target, paused: false, pausedAt: 0, stamp: now, scenario: state.scenario },
+      ? { ...state, pausedAt: target, stamp }
+      : { offsetMs: now - target, paused: false, pausedAt: 0, stamp, scenario: state.scenario },
   )
 }
 
 export function pause() {
   if (state.paused) return
-  applyClock({ ...state, paused: true, pausedAt: engineNow(), stamp: Date.now() })
+  applyClock({ ...state, paused: true, pausedAt: engineNow(), stamp: nextStamp() })
 }
 
 export function play() {
   if (!state.paused) return
   const now = Date.now()
-  applyClock({ offsetMs: now - state.pausedAt, paused: false, pausedAt: 0, stamp: now, scenario: state.scenario })
+  applyClock({ offsetMs: now - state.pausedAt, paused: false, pausedAt: 0, stamp: nextStamp(), scenario: state.scenario })
 }
 
 /** Back to the shared wall-clock timeline that every device follows by default. */
 export function resync() {
-  applyClock({ offsetMs: 0, paused: false, pausedAt: 0, stamp: Date.now(), scenario: state.scenario })
+  applyClock({ offsetMs: 0, paused: false, pausedAt: 0, stamp: nextStamp(), scenario: state.scenario })
 }
 
 /** Switch every device to another scenario, from its first second. */
@@ -118,7 +125,7 @@ export function setScenario(id: string) {
   const now = Date.now()
   // start the loop now: engine time = now - offset lands on a multiple of the loop length
   const offsetMs = now - Math.ceil(now / LOOP_MS) * LOOP_MS
-  applyClock({ offsetMs, paused: false, pausedAt: 0, stamp: now, scenario: id })
+  applyClock({ offsetMs, paused: false, pausedAt: 0, stamp: nextStamp(), scenario: id })
 }
 
 export function currentScenario() {
@@ -147,11 +154,18 @@ function applyLink() {
   const q = new URLSearchParams(location.search)
   if (!LINK_KEYS.some((k) => q.has(k))) return
   const now = Date.now()
-  const t = Math.max(0, Math.min(LOOP - 0.05, Number(q.get('t') ?? 0) || 0))
+  // a link the user opened always wins here, even over a clock stamped ahead of this device's
+  const stamp = nextStamp()
   const scenario = q.get('scenario') ?? state.scenario
-  const paused = q.get('pause') === '1'
-  // engine time t (in loop 0) at this instant, playing or held
-  applyClock({ offsetMs: now - t * 1000, paused, pausedAt: t * 1000, stamp: now, scenario })
+  if (!q.has('t') && !q.has('pause')) {
+    // a scenario alone (the phone pairing link): switch to it but keep the shared time
+    applyClock({ ...state, stamp, scenario })
+  } else {
+    const t = Math.max(0, Math.min(LOOP - 0.05, Number(q.get('t') ?? 0) || 0))
+    const paused = q.get('pause') === '1'
+    // engine time t (in loop 0) at this instant, playing or held
+    applyClock({ offsetMs: now - t * 1000, paused, pausedAt: t * 1000, stamp, scenario })
+  }
   for (const k of LINK_KEYS) q.delete(k)
   const rest = q.toString()
   history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`)

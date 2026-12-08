@@ -33,6 +33,8 @@ flowchart TB
 
 - **Director** (`/director`) can pause, seek and resync. Clock state is broadcast to other tabs (BroadcastChannel) and, when configured, to other devices through `/api/events`.
 - **Local override**: the landing page drives the scenario with scroll. `setOverride(t)` affects only that tab and is never broadcast.
+- **Moment links**: `?scenario=…&t=…&pause=1` on any route is read once on load (`applyLink`), applied as a clock change and removed from the address bar; `momentLink()` builds one for the current second. A link with only `scenario` switches scenario and keeps the shared time (the dash's phone-pairing QR uses this).
+- **Stamps**: a newer stamp wins between tabs and devices. Local actions (pause, play, seek, scenario, links) stamp after the current state (`nextStamp`), so a clock stamped ahead of this device cannot lock the controls.
 
 ## The world
 

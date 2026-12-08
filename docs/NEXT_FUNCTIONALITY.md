@@ -23,12 +23,11 @@ New tests keep it this way (95 passing).
 
 ### Still worth fixing (small, visible)
 
+Indicators, the loop-restart fade and slowing for breakers and water are done: see [pass 2](#6-visual-and-interactivity-pass-2).
+
 | Issue | Fix | Effort |
 |---|---|---|
-| No indicators: cars change lane without signalling | Blink the amber corner lights 1.5 s before and during a lane change (the lane table already says when) | 1–2 h |
-| Everything jumps when the 48 s loop restarts | A 0.6 s fade with "Replaying scenario" at the seam | 1 h |
 | People at bus stops and on footpaths never react to traffic | Waiting people step back when a bus pulls in; walkers pause at kerbs before crossing side streets | 2–3 h |
-| Cars don't slow for potholes, water or speed breakers | Drop to 15–25 km/h over a known breaker, ease off through water, a small bump in the wheel animation | 2 h |
 | No cross-street traffic at junctions | A few cars on the cross street that go only on their green | 3–4 h |
 | Two-wheelers ride exactly in lane centres | Filter bikes between lanes and to the kerb at queues, as they do in Mumbai | 2 h |
 | Horns and engine sound absent | Short horn when a car brakes hard behind the ego; quiet traffic bed in the cockpit | 1–2 h |
@@ -66,12 +65,10 @@ The dash is the surface a carmaker would actually ship, so it should feel like a
 | Idea | Why it matters | Effort |
 |---|---|---|
 | **Take the wheel:** drive your car with the keyboard or a gamepad; warnings react to your real speed and lane | Judges feel the lead time instead of reading it | 1–2 days (the ego is scripted today) |
-| **Route strip:** every hazard on the route as a timeline with ETA ("pedestrian in 6 s, barricade in 28 s") | The whole road ahead in one glance | 3 h |
 | **Safer route:** compare two routes by fused risk; one tap to switch | Shows route risk, already computed for ops | 4 h |
-| **Settings drawer:** alert level (critical only / all), language (English, Hindi, Marathi voice), units | Product feel; regional voice is a strong India point | 3 h |
+| **Marathi voice and units** in the settings drawer | Regional voice beyond Hindi | 2 h |
 | **HUD mode:** a minimal layout for a windshield projection, big and high-contrast | Shows the same data can live on the glass | 3 h |
 | **Parked mode:** when stopped, the dash expands into a map of everything nearby with history | Deep detail only when it is safe | 4 h |
-| **Pair the phone:** a QR on the dash opens the phone app as that car's companion | Multi-device story in one tap | 2 h |
 | **SOS:** a crash-detected countdown that shares location (simulated call) | Golden-hour story, clearly marked as simulated | 3 h |
 | **Driver score and coaching:** smooth braking, attention, speed vs limit, at the end of a drive | Insurer and fleet value | 4 h |
 
@@ -84,8 +81,39 @@ The dash is the surface a carmaker would actually ship, so it should feel like a
 
 ## 5. Order of work
 
-1. This pass: traffic common sense (done) and the six dash features above.
-2. Indicators, loop fade, slowing for breakers and water.
-3. Route strip, settings with Hindi voice, pair-the-phone QR.
-4. Take the wheel.
-5. Twin inspector and the multiplayer demo.
+1. Traffic common sense and the six dash features above (done).
+2. Indicators, loop fade, slowing for breakers and water; route strip, settings with Hindi voice, phone pairing, shortcuts, moment links (done, pass 2 below).
+3. Take the wheel.
+4. Twin inspector and the multiplayer demo.
+
+## 6. Visual and interactivity, pass 2
+
+### Built (2026-12-08)
+
+| What | Where | Detail |
+|---|---|---|
+| **Indicators** | Every vehicle, all 3D views and the dash lane view | Amber lamps at the corners blink at 1.5 Hz from 1.6 s before a lane change until it is done; your car and the car ahead signal too |
+| **Hazard lights** | Stalled and crashed cars | Both indicators flash amber, in place of the red brake lights they used before |
+| **Slow zones** | Background traffic | Cars ease down at 1.8 m/s² before the unpainted speed breaker (to about 12 km/h), standing water (16 km/h), the pothole and crash debris in their lane, and hold that speed through them. Tested |
+| **Replay fade** | City twin, cockpit, in-dash screen | The last 0.7 s and first 0.8 s of the 48 s loop fade through black with "Replaying the scenario", instead of everything jumping back |
+| **Moment links** | Any surface | `?scenario=jvlr-night&t=22.5&pause=1` opens that second; a link with only `scenario` switches scenario and keeps the shared time. "Copy a link to this moment" in the command palette and the dash settings |
+| **Next on your route** | In-dash map | The three nearest hazards ahead with lane, distance and seconds away, red when critical |
+| **Settings drawer** | In-dash status bar (gear) | Warnings: all, or critical only (filters the alert card, the route strip, lane advice and voice). Voice in English or Hindi ("गड्ढा। लेन 2, 40 मीटर आगे।"), with a note when the device has no Hindi voice. Stopping-distance envelope on or off. Saved on the device |
+| **Pair your phone** | Settings drawer | A QR that opens the phone app on the same scenario; its reports appear on the dash |
+| **Keyboard** | In-dash screen | P pothole, W water, D debris, S stalled car, V voice, Esc closes the sheet or drawer (digits still switch surfaces) |
+| **Clock fix** | Shared clock | Local controls and links always win over a clock stamped ahead of this device, so an old tab can no longer lock the scenario picker |
+
+### Further ideas
+
+| Idea | What a judge would see | Effort |
+|---|---|---|
+| **Take the wheel** | Drive your car with the keyboard or a gamepad; warnings react to your real speed and lane | 1–2 days |
+| **Twin hazard inspector** | Click any hazard on the twin: its sources, the noisy-OR maths, and sliders for reliability and age that move the state live | 4 h |
+| **Adoption slider** | Thin the connected cars from 20% to 1% and watch confirmation slow down | 4 h |
+| **Multiplayer join** | Judges scan a QR; their phones become cars; a hazard confirms only when two of them report it | 1 day |
+| **Cross-street traffic** | Cars on the side streets that go on their green at the JVLR junctions | 3–4 h |
+| **Two-wheelers filtering** | Bikes slip between lanes and up to the stop line at queues | 2 h |
+| **Horns and traffic sound** | A short horn when a car brakes hard behind you; a quiet traffic bed in the cockpit | 1–2 h |
+| **Rain on the dash glass** | Drops and wiper streaks over the in-dash map in the monsoon scenario | 2 h |
+| **HUD mode** | A minimal, high-contrast layout for a windshield projection | 3 h |
+| **Parked mode** | When stopped, the dash opens into a map of everything nearby, with history | 4 h |

@@ -239,12 +239,17 @@ export function chime(urgent: boolean, pan = 0) {
   }
 }
 
-export function speak(text: string) {
+export function speak(text: string, lang: 'en' | 'hi' = 'en') {
   if (typeof speechSynthesis === 'undefined') return
   speechSynthesis.cancel()
   const u = new SpeechSynthesisUtterance(text)
-  const voice = speechSynthesis.getVoices().find((v) => v.lang === 'en-IN') ?? speechSynthesis.getVoices().find((v) => v.lang.startsWith('en'))
+  const voices = speechSynthesis.getVoices()
+  const voice =
+    lang === 'hi'
+      ? (voices.find((v) => v.lang === 'hi-IN') ?? voices.find((v) => v.lang.toLowerCase().startsWith('hi')))
+      : (voices.find((v) => v.lang === 'en-IN') ?? voices.find((v) => v.lang.startsWith('en')))
   if (voice) u.voice = voice
-  u.rate = 1.02
+  u.lang = lang === 'hi' ? 'hi-IN' : (voice?.lang ?? 'en-IN')
+  u.rate = lang === 'hi' ? 0.98 : 1.02
   speechSynthesis.speak(u)
 }

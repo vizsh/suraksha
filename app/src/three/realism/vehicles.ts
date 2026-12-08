@@ -199,7 +199,7 @@ export const BLINK_OFF = 0.05
 
 /** Amber indicators and hazard lights: lit per instance (instance colour red channel, 0 to 1). */
 function amberLamp(night: boolean) {
-  const m = new THREE.MeshStandardMaterial({ color: '#6b4308', emissive: '#ffa21c', emissiveIntensity: night ? 9 : 3.2 })
+  const m = new THREE.MeshStandardMaterial({ color: '#6b4308', emissive: '#ffa21c', emissiveIntensity: night ? 9 : 4.6 })
   m.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace(
       '#include <emissivemap_fragment>',

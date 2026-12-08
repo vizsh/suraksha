@@ -1,5 +1,17 @@
 # Changelog
 
+## Indicators, slow zones, moment links and dash settings (2026-12-08)
+
+- **Cars signal:** every vehicle has amber indicators that blink from 1.6 s before a lane change until it is done (your car and the car ahead too); stalled and crashed cars flash amber hazard lights instead of red. The in-dash lane view shows the same lights.
+- **Cars slow where drivers would:** background traffic eases down before the unpainted speed breaker, standing water, the pothole and crash debris in its lane, and holds that speed through them. Tested.
+- **Replay fade:** when the 48 s loop restarts, the city twin, cockpit and dash fade through black with "Replaying the scenario" instead of jumping.
+- **Moment links:** `?scenario=jvlr-night&t=22.5&pause=1` opens any surface at that second (a link with only `scenario` switches scenario and keeps the shared time); "Copy a link to this moment" in the command palette and the dash settings.
+- **In-dash screen:**
+  - **Next on your route:** the three nearest hazards ahead with lane, distance and seconds away.
+  - **Settings drawer** (gear on the status bar): all warnings or critical only (alert card, route strip, lane advice and voice), voice in English or Hindi, the stopping-distance envelope on or off, share this moment, and **pair your phone** by QR. Saved on the device.
+  - **Keyboard:** P pothole, W water, D debris, S stalled car, V voice, Esc closes.
+- **Clock fix:** local controls and links always win over a clock stamped ahead of this device, so a stale tab can no longer lock the scenario picker. Tested.
+
 ## Common-sense traffic and an interactive in-dash screen (2026-12-08)
 
 - **Nothing drives through anything any more.** A check of every vehicle against everything else, every 0.1 s across the five scenarios, found hundreds of overlaps: background cars drove through the stopped bus, the barricade cones, stalled and crashed cars and cattle, and past crossing people. Traffic now sees everything on the road as an obstacle. Cars change lane round things that stay (checking the next lane and the speed of cars coming up behind, then moving back), wait for people and animals crossing (looking 2.5 s ahead at where they will be), and move over for a faster car approaching from behind. Cars point where they are going while they change lane. After simulating, any background car that would still touch something is moved and re-simulated. New tests check every car against everything in every scenario.

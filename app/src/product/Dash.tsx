@@ -2,7 +2,7 @@
 // navigation (3D, the route glowing ahead), a driver-assist lane view where every car, person,
 // animal and hazard sits in its real lane at its real distance, and the cluster (speed, limit,
 // driver attention, what the network knows). Everything on it is read from the simulation.
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowUpIcon, CloudRainIcon, EyeIcon, MoonIcon, NavigationArrowIcon, SunIcon, WifiHighIcon } from '@phosphor-icons/react'
 import { NavCanvas } from '../three/Canvases'
@@ -15,7 +15,9 @@ import { useFatigue } from '../sense/fatigue'
 import { ATTN } from './DriverMonitor'
 import { STATE, StateGlyph, alertCopy, topAlert } from './bits'
 import { laneOf, stoppingDistance } from '../engine/relevance'
-import { DriveSummary, EvidenceSheet, NetworkFeed, ReportRail, ReportToast, VoiceToggle, useDashVoice } from './DashExtras'
+import { DriveSummary, EvidenceSheet, NetworkFeed, REPORTS, ReportRail, ReportToast, RouteStrip, SettingsButton, SettingsDrawer, VoiceToggle, useDashReport, useDashVoice } from './DashExtras'
+import { shownFeed, useDashPrefs } from './dashPrefs'
+import type { HazardKind } from '../engine/types'
 
 const GLASS = 'rounded-[28px] bg-[linear-gradient(180deg,rgba(255,255,255,0.055),rgba(255,255,255,0.018))]'
 const RING = { boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.07), 0 30px 60px -30px rgba(0,0,0,0.7)' }
@@ -42,20 +44,50 @@ function useFrameTime(fps = 30) {
 export function DashScreen({ world }: { world: World }) {
   const [voice, setVoice] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
+  const [settings, setSettings] = useState(false)
+  const [sent, setSent] = useState<{ id: string; label: string } | null>(null)
+  const report = useDashReport(world)
+  const onReport = useCallback((kind: HazardKind, label: string) => setSent(report(kind, label)), [report])
   useDashVoice(world, voice)
+
+  // keys: P W D S report, V voice, Esc closes. Digits switch surfaces app-wide, so none here.
+  const keys = useRef({ onReport, setVoice, voice })
+  useEffect(() => {
+    keys.current = { onReport, setVoice, voice }
+  }, [onReport, voice])
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
+      const el = e.target as HTMLElement | null
+      if (el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName))) return
+      const k = e.key.toLowerCase()
+      if (k === 'escape') {
+        setOpen(null)
+        setSettings(false)
+        return
+      }
+      const rep = REPORTS.find((x) => x.key === k)
+      if (rep) keys.current.onReport(rep.kind, rep.label)
+      else if (k === 'v') keys.current.setVoice(!keys.current.voice)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   return (
     <div className="relative h-[720px] w-[1920px] overflow-hidden text-[#e9edf1]" style={{ background: 'radial-gradient(120% 140% at 50% 0%, #121a21 0%, #070a0d 60%, #040608 100%)', fontFeatureSettings: '"tnum"' }}>
-      <StatusBar world={world} voice={voice} setVoice={setVoice} />
+      <StatusBar world={world} voice={voice} setVoice={setVoice} onSettings={() => setSettings((v) => !v)} />
       <div className="absolute inset-x-6 bottom-6 top-[76px] grid grid-cols-[760px_1fr_440px] gap-5">
-        <NavPane world={world} />
+        <NavPane world={world} onReport={onReport} sent={sent} clearSent={() => setSent(null)} />
         <LanePane world={world} open={open} setOpen={setOpen} />
         <Cluster world={world} />
       </div>
+      <AnimatePresence>{settings && <SettingsDrawer onClose={() => setSettings(false)} />}</AnimatePresence>
     </div>
   )
 }
 
-function StatusBar({ world, voice, setVoice }: { world: World; voice: boolean; setVoice: (v: boolean) => void }) {
+function StatusBar({ world, voice, setVoice, onSettings }: { world: World; voice: boolean; setVoice: (v: boolean) => void; onSettings: () => void }) {
   const [clock, setClock] = useState(() => new Date())
   useEffect(() => {
     const id = setInterval(() => setClock(new Date()), 15_000)
@@ -86,6 +118,7 @@ function StatusBar({ world, voice, setVoice }: { world: World; voice: boolean; s
         SuRaksha Mesh{linked ? ` · ${linked} on route` : ''}
       </span>
       <VoiceToggle on={voice} set={setVoice} />
+      <SettingsButton onOpen={onSettings} />
       <WifiHighIcon size={26} className="text-white/70" />
     </div>
   )
@@ -95,9 +128,8 @@ function StatusBar({ world, voice, setVoice }: { world: World; voice: boolean; s
 // Navigation
 // ---------------------------------------------------------------------------------------------
 
-function NavPane({ world }: { world: World }) {
+function NavPane({ world, onReport, sent, clearSent }: { world: World; onReport: (kind: HazardKind, label: string) => void; sent: { id: string; label: string } | null; clearSent: () => void }) {
   const t = useSim((s) => s.t)
-  const [sent, setSent] = useState<{ id: string; label: string } | null>(null)
   const egoS = world.egoS[Math.min(world.egoS.length - 1, Math.round(t / 0.05))]
   const remaining = Math.max(0, world.sStart + 760 - egoS)
   const eta = new Date(Date.now() + (remaining / 8.3) * 1000)
@@ -117,11 +149,14 @@ function NavPane({ world }: { world: World }) {
           <span className="block max-w-[420px] truncate text-[19px] text-white/65">Continue on {road}</span>
         </span>
       </div>
+      <div className="absolute left-5 top-[118px]">
+        <RouteStrip world={world} />
+      </div>
       <div className="absolute right-5 top-[118px]">
-        <ReportRail world={world} onSent={(id, label) => setSent({ id, label })} />
+        <ReportRail onReport={onReport} />
       </div>
       <div className="absolute bottom-[100px] left-5">
-        <ReportToast sent={sent} onDone={() => setSent(null)} />
+        <ReportToast sent={sent} onDone={clearSent} />
       </div>
       <div className="absolute inset-x-5 bottom-5 flex items-center justify-between rounded-[22px] bg-[#0b1218]/85 px-6 py-3.5 text-[20px] backdrop-blur-md" style={{ boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.08)' }}>
         <span>
@@ -154,6 +189,8 @@ const X = (lat: number, d: number) => VW / 2 + (lat * SX) / Math.max(1, d + EYE)
 function LanePane({ world, open, setOpen }: { world: World; open: string | null; setOpen: (id: string | null) => void }) {
   const t = useFrameTime(30)
   const atmosRain = useAtmos((st) => st.rain)
+  const alerts = useDashPrefs((p) => p.alerts)
+  const envelope = useDashPrefs((p) => p.envelope)
   const feed = useSim((s) => s.feed)
   const scene = useMemo(() => {
     const agents = sampleAgents(world, t)
@@ -232,7 +269,7 @@ function LanePane({ world, open, setOpen }: { world: World; open: string | null;
           }),
         )}
         {/* where you could stop: the same formula the engine uses to call a warning critical */}
-        <StopEnvelope speed={egoSpeed(world, t)} wet={atmosRain || !!world.scenario.rain} night={world.scenario.time === 'night'} hazards={hazards} rel={rel} strip={strip} />
+        {envelope && <StopEnvelope speed={egoSpeed(world, t)} wet={atmosRain || !!world.scenario.rain} night={world.scenario.time === 'night'} hazards={hazards} rel={rel} strip={strip} />}
         {/* hazards from the network, on their lane at their distance */}
         {hazards.map((f) => (
           <HazardMark key={f.id} f={f} lat={rel(f.threat.offset ?? 0)} onOpen={() => setOpen(f.id)} />
@@ -248,7 +285,7 @@ function LanePane({ world, open, setOpen }: { world: World; open: string | null;
       <AnimatePresence>{open && <EvidenceSheet key={open} id={open} world={world} onClose={() => setOpen(null)} />}</AnimatePresence>
       <DriveSummary world={world} />
       <AnimatePresence>
-        {advice && !open && (
+        {advice && !open && (alerts === 'all' || feed.some((f) => f.tier === 'critical')) && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -270,7 +307,8 @@ function laneTarget(world: World, t: number) {
 
 function AlertCard({ onOpen }: { onOpen: (id: string) => void }) {
   const feed = useSim((s) => s.feed)
-  const top = topAlert(feed)
+  const alerts = useDashPrefs((p) => p.alerts)
+  const top = topAlert(shownFeed(feed, alerts))
   return (
     <AnimatePresence mode="popLayout" initial={false}>
       {top && (

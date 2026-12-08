@@ -12,7 +12,7 @@ A virtual V2X network that turns the cars and phones already on Indian roads int
 ![three.js](https://img.shields.io/badge/three.js-r187-1c2226?style=flat-square&logo=threedotjs&logoColor=e7e3d9)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-1c2226?style=flat-square&logo=typescript&logoColor=e7e3d9)
 ![Vite](https://img.shields.io/badge/Vite-8-1c2226?style=flat-square&logo=vite&logoColor=e7e3d9)
-![Tests](https://img.shields.io/badge/tests-95_passing-1f6fb2?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-102_passing-1f6fb2?style=flat-square)
 ![Deploy](https://img.shields.io/badge/deploy-Vercel-1c2226?style=flat-square&logo=vercel&logoColor=e7e3d9)
 
 **Maruti Suzuki Innovation × IIT Bombay E-Summit Ideathon 2026** · AI, IoT and Intelligent Urban Mobility
@@ -66,6 +66,8 @@ Everything below runs in the prototype today. Routes are in brackets; press `Ctr
 | **One-tap reports from the dash** (`/car`) | Pothole, water, debris or stalled car, sent from your car's position and lane; follow it from noticed to confirmed |
 | **Stopping-distance envelope** (`/car`) | The lane view draws where you could stop (wet, night) and where a warning turns critical, red when a hazard is inside |
 | **Network feed and drive summary** (`/car`) | The latest message from each car, phone or camera about your route; at the end of a drive, what you were warned about and how early |
+| **Next on your route** (`/car`) | The three nearest hazards ahead with lane, distance and seconds away |
+| **Dash settings and Hindi voice** (`/car`) | All warnings or critical only, voice in English or Hindi, the stopping-distance envelope on or off; pair your phone by QR; keys P, W, D, S report, V voice |
 | **Driver monitoring** | Webcam fatigue detection on device (eye closure, microsleep, yawns); a microsleep also warns cars nearby |
 | **Safer route** | Real routes compared by risk per km, not only time, with the hazards on each named |
 | **Monsoon warning** | Waterlogging advisories at low points before heavy rain arrives |
@@ -103,11 +105,12 @@ Everything below runs in the prototype today. Routes are in brackets; press `Ctr
 
 | Feature | What it does |
 |---|---|
-| **City twin** (`/twin`) | Real satellite imagery of Powai, 352 OSM buildings, X-ray sensor wave, risk terrain, near-miss heat, day, dusk, night, rain and "Live Powai" weather, working traffic signals with queuing traffic and brake lights, traffic that changes lane round blockages and waits for people and animals (tested never to overlap anything), bus shelters, three roadside tree species, Powai lake as reflective water, humid haze, road wear and rooftop water tanks, a LiDAR point-cloud mode, and film mode for recording the pitch |
+| **City twin** (`/twin`) | Real satellite imagery of Powai, 352 OSM buildings, X-ray sensor wave, risk terrain, near-miss heat, day, dusk, night, rain and "Live Powai" weather, working traffic signals with queuing traffic and brake lights, traffic that changes lane round blockages and waits for people and animals (tested never to overlap anything), signals before every lane change, slows for speed breakers and water, stalled cars with amber hazard lights, a fade when the loop replays, bus shelters, three roadside tree species, Powai lake as reflective water, humid haze, road wear and rooftop water tanks, a LiDAR point-cloud mode, and film mode for recording the pitch |
 | **Scroll story** (`/`) | One continuous camera move from the city to street level while the scenario plays |
 | **Fusion Lab** | Add evidence and watch the real engine decide, with an autoplay for the pitch |
 | **One car vs the network** | Drag a divider between what your car sees and what the network knows |
 | **Director** (`/director`) | Scenario clock, story beats, QR code for the jury's phones |
+| **Moment links** | `?scenario=jvlr-night&t=22.5&pause=1` opens any surface at that second; copy one from the command palette or the dash settings |
 
 ---
 
@@ -273,7 +276,7 @@ sequenceDiagram
 
 ## The Threat Intelligence Engine
 
-Every input is an observation: kind, place, time, source, confidence. The engine is pure TypeScript in [`app/src/engine`](app/src/engine) with 22 unit tests; scenarios, traffic, the detection gate and gaze maths add 73 more.
+Every input is an observation: kind, place, time, source, confidence. The engine is pure TypeScript in [`app/src/engine`](app/src/engine) with 22 unit tests; scenarios, traffic, the clock, dash settings, the detection gate and gaze maths add 80 more.
 
 **Evidence from one source** decays with a half-life that depends on the hazard (seconds for a pedestrian, weeks for a pothole):
 
