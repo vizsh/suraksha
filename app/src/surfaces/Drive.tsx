@@ -5,6 +5,7 @@ import { useSim } from '../world/store'
 import { Contained, alertCopy, topAlert } from '../product/bits'
 import { HUD_H, HUD_W, Hud } from '../product/Car'
 import { SurfaceNav } from '../app/SurfaceNav'
+import { LoopFade } from '../app/LoopFade'
 import { chime, speak, useFatigue } from '../sense/fatigue'
 import { DriverMonitor } from '../product/DriverMonitor'
 import { useEvents } from '../sync/events'
@@ -39,6 +40,7 @@ export default function Drive() {
         <Hud world={world} />
       </Contained>
       <SurfaceNav tone="night" />
+      <LoopFade />
       <div className="absolute right-4 top-4 z-40 flex gap-2">
         <button
           onClick={() => {

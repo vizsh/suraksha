@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
-export type PartKind = 'paint' | 'glass' | 'tyre' | 'rim' | 'head' | 'tail' | 'trim' | 'accent' | 'rider' | 'hide'
+export type PartKind = 'paint' | 'glass' | 'tyre' | 'rim' | 'head' | 'tail' | 'trim' | 'accent' | 'rider' | 'hide' | 'blinkL' | 'blinkR'
 export type Model = Partial<Record<PartKind, THREE.BufferGeometry>>
 export type VariantKey = 'hatch' | 'sedan' | 'suv' | 'bus' | 'auto' | 'bike' | 'cow' | 'cowLying'
 
@@ -68,7 +68,8 @@ function car(L: number, W: number, bodyH: number, cabinH: number, cabinLen: numb
   const head = merge([box(0.42, 0.09, 0.05, -W / 2 + 0.33, y0 + 0.1, L / 2 - 0.02), box(0.42, 0.09, 0.05, W / 2 - 0.33, y0 + 0.1, L / 2 - 0.02)])
   const tail = merge([box(0.36, 0.1, 0.05, -W / 2 + 0.3, y0 + 0.12, -L / 2 + 0.02), box(0.36, 0.1, 0.05, W / 2 - 0.3, y0 + 0.12, -L / 2 + 0.02)])
   const trim = merge([box(W * 0.92, 0.16, 0.08, 0, clearance + 0.12, L / 2 - 0.03), box(W * 0.92, 0.16, 0.08, 0, clearance + 0.12, -L / 2 + 0.03)])
-  return { paint: merge([body, roof]), glass: cabin, tyre, rim, head, tail, trim }
+  const side = (x: number) => merge([box(0.11, 0.08, 0.05, x * (W / 2 - 0.07), y0 + 0.1, L / 2 - 0.01), box(0.1, 0.1, 0.05, x * (W / 2 - 0.07), y0 + 0.12, -L / 2 + 0.01), box(0.03, 0.05, 0.12, x * (W / 2 + 0.005), y0 + 0.14, L * 0.3)])
+  return { paint: merge([body, roof]), glass: cabin, tyre, rim, head, tail, trim, blinkL: side(1), blinkR: side(-1) }
 }
 
 function bus(): Model {
@@ -82,7 +83,8 @@ function bus(): Model {
   const tail = merge([box(0.25, 0.4, 0.05, -1.05, 0.95, -L / 2 - 0.02), box(0.25, 0.4, 0.05, 1.05, 0.95, -L / 2 - 0.02)])
   const accent = box(1.6, 0.26, 0.05, 0, 2.66, L / 2 + 0.03) // lit destination board
   const trim = box(W + 0.02, 0.18, L, 0, 0.42, 0)
-  return { paint: body, trim: merge([roof, trim]), glass, tyre, rim, head, tail, accent }
+  const side = (x: number) => merge([box(0.16, 0.12, 0.05, x * 1.15, 0.75, L / 2 + 0.02), box(0.18, 0.16, 0.05, x * 1.05, 1.35, -L / 2 - 0.02), box(0.04, 0.1, 0.2, x * (W / 2 + 0.01), 0.75, L * 0.42)])
+  return { paint: body, trim: merge([roof, trim]), glass, tyre, rim, head, tail, accent, blinkL: side(1), blinkR: side(-1) }
 }
 
 function auto(): Model {
@@ -103,6 +105,8 @@ function auto(): Model {
     rim: merge(rims),
     head: box(0.2, 0.12, 0.05, 0, 0.85, 1.26),
     tail: merge([box(0.12, 0.08, 0.04, -0.5, 0.6, -1.26), box(0.12, 0.08, 0.04, 0.5, 0.6, -1.26)]),
+    blinkL: merge([box(0.09, 0.07, 0.04, 0.42, 0.85, 1.2), box(0.08, 0.07, 0.04, 0.5, 0.72, -1.26)]),
+    blinkR: merge([box(0.09, 0.07, 0.04, -0.42, 0.85, 1.2), box(0.08, 0.07, 0.04, -0.5, 0.72, -1.26)]),
   }
 }
 
@@ -123,6 +127,8 @@ function bike(): Model {
     accent: helmet,
     head: box(0.14, 0.1, 0.05, 0, 0.92, 0.68),
     tail: box(0.12, 0.06, 0.04, 0, 0.86, -0.66),
+    blinkL: merge([box(0.06, 0.05, 0.05, 0.2, 0.92, 0.64), box(0.05, 0.05, 0.05, 0.16, 0.86, -0.64)]),
+    blinkR: merge([box(0.06, 0.05, 0.05, -0.2, 0.92, 0.64), box(0.05, 0.05, 0.05, -0.16, 0.86, -0.64)]),
   }
 }
 
@@ -188,6 +194,24 @@ function brakeLamp(night: boolean) {
 }
 
 export const TAIL_CRUISE = 0.3
+/** Indicator glow when off: a dim amber lens, not black. */
+export const BLINK_OFF = 0.05
+
+/** Amber indicators and hazard lights: lit per instance (instance colour red channel, 0 to 1). */
+function amberLamp(night: boolean) {
+  const m = new THREE.MeshStandardMaterial({ color: '#6b4308', emissive: '#ffa21c', emissiveIntensity: night ? 9 : 3.2 })
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+#ifdef USE_INSTANCING_COLOR
+  totalEmissiveRadiance *= vColor.r;
+#endif`,
+    )
+  }
+  m.customProgramCacheKey = () => 'amber-lamp'
+  return m
+}
 
 export function makeMaterials(night: boolean): Record<PartKind, THREE.Material> {
   return {
@@ -201,5 +225,7 @@ export function makeMaterials(night: boolean): Record<PartKind, THREE.Material> 
     accent: new THREE.MeshStandardMaterial({ color: '#f2c21b', roughness: 0.5, emissive: '#ffb84d', emissiveIntensity: night ? 0.6 : 0 }),
     rider: new THREE.MeshStandardMaterial({ color: '#3b4046', roughness: 0.85 }),
     hide: new THREE.MeshStandardMaterial({ color: night ? '#9a968e' : '#ffffff', roughness: 0.9 }),
+    blinkL: amberLamp(night),
+    blinkR: amberLamp(night),
   }
 }

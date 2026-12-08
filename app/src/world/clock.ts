@@ -124,3 +124,36 @@ export function setScenario(id: string) {
 export function currentScenario() {
   return state.scenario
 }
+
+// ---------------------------------------------------------------------------------------------
+// Links to a moment: /car?scenario=jvlr-night&t=22.5&pause=1 opens any surface at that second
+// ---------------------------------------------------------------------------------------------
+
+const LINK_KEYS = ['scenario', 't', 'pause']
+
+/** A link that opens this surface (or another path) at the current scenario second. */
+export function momentLink(path?: string) {
+  const t = simTime()
+  const q = new URLSearchParams()
+  if (state.scenario) q.set('scenario', state.scenario)
+  q.set('t', t.toFixed(1))
+  if (state.paused) q.set('pause', '1')
+  return `${location.origin}${path ?? location.pathname}?${q}`
+}
+
+/** Adopt a moment from the address bar, then tidy the address so a reload does not repeat it. */
+function applyLink() {
+  if (typeof location === 'undefined') return
+  const q = new URLSearchParams(location.search)
+  if (!LINK_KEYS.some((k) => q.has(k))) return
+  const now = Date.now()
+  const t = Math.max(0, Math.min(LOOP - 0.05, Number(q.get('t') ?? 0) || 0))
+  const scenario = q.get('scenario') ?? state.scenario
+  const paused = q.get('pause') === '1'
+  // engine time t (in loop 0) at this instant, playing or held
+  applyClock({ offsetMs: now - t * 1000, paused, pausedAt: t * 1000, stamp: now, scenario })
+  for (const k of LINK_KEYS) q.delete(k)
+  const rest = q.toString()
+  history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`)
+}
+applyLink()

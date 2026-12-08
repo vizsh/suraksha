@@ -173,7 +173,7 @@ function LanePane({ world, open, setOpen }: { world: World; open: string | null;
         return { a, d, lat }
       })
       .filter(Boolean) as { a: ReturnType<typeof sampleAgents>[number]; d: number; lat: number }[]
-    return { items: items.sort((p, q) => q.d - p.d), egoOff }
+    return { items: items.sort((p, q) => q.d - p.d), egoOff, egoBlink: ego.blink }
   }, [world, t])
 
   const lanes = world.scenario.traffic.lanes
@@ -239,11 +239,11 @@ function LanePane({ world, open, setOpen }: { world: World; open: string | null;
         ))}
         {/* everything else on the road */}
         {scene.items.map(({ a, d, lat }) => (
-          <Body key={a.id} kind={a.kind} d={d} lat={lat} brake={!!a.brake} lying={a.lying} paint={a.paint} />
+          <Body key={a.id} kind={a.kind} d={d} lat={lat} brake={!!a.brake} blink={a.blink} lying={a.lying} paint={a.paint} />
         ))}
         {/* your car */}
         <ellipse cx={X(0, 0)} cy={Y(0) + 6} rx={120} ry={34} fill="url(#egoGlow)" />
-        <CarShape d={0} lat={0} fill="url(#ego)" ego />
+        <CarShape d={0} lat={0} fill="url(#ego)" ego blink={scene.egoBlink} />
       </svg>
       <AnimatePresence>{open && <EvidenceSheet key={open} id={open} world={world} onClose={() => setOpen(null)} />}</AnimatePresence>
       <DriveSummary world={world} />
@@ -348,7 +348,7 @@ function HazardMark({ f, lat, onOpen }: { f: FeedView; lat: number; onOpen: () =
   )
 }
 
-function CarShape({ d, lat, fill, ego = false, brake = false, len = 4.4, wid = 1.85 }: { d: number; lat: number; fill: string; ego?: boolean; brake?: boolean; len?: number; wid?: number }) {
+function CarShape({ d, lat, fill, ego = false, brake = false, blink, len = 4.4, wid = 1.85 }: { d: number; lat: number; fill: string; ego?: boolean; brake?: boolean; blink?: -1 | 1 | 2; len?: number; wid?: number }) {
   const yf = Y(d + len / 2)
   const yr = Y(d - len / 2)
   const hw = (z: number) => ((wid / 2) * SX) / Math.max(1, z + EYE)
@@ -365,14 +365,24 @@ function CarShape({ d, lat, fill, ego = false, brake = false, len = 4.4, wid = 1
       <rect x={xm - hm} y={roofY0} width={hm * 2} height={Math.max(2, roofY1 - roofY0)} rx={hm * 0.4} fill={ego ? '#1f2a35' : 'rgba(10,14,18,0.55)'} />
       <rect x={xr - hw(d - len / 2) * 0.8} y={yr - 6} width={hw(d - len / 2) * 0.42} height={4} rx={2} fill={brake ? '#ff3b2f' : '#7a1d18'} />
       <rect x={xr + hw(d - len / 2) * 0.38} y={yr - 6} width={hw(d - len / 2) * 0.42} height={4} rx={2} fill={brake ? '#ff3b2f' : '#7a1d18'} />
+      {/* indicators: amber at the corners on the side the car is turning to, both for hazard lights */}
+      {blink !== undefined &&
+        [-1, 1]
+          .filter((side) => blink === 2 || blink === side)
+          .map((side) => (
+            <g key={side} fill="#ffb02e">
+              <circle cx={xr + side * hw(d - len / 2) * 1.02} cy={yr - 4} r={Math.max(2.2, hw(d) * 0.16)} />
+              <circle cx={xf + side * hw(d + len / 2) * 0.92} cy={yf + 2} r={Math.max(1.8, hw(d) * 0.13)} />
+            </g>
+          ))}
     </g>
   )
 }
 
-function Body({ kind, d, lat, brake, lying, paint }: { kind: string; d: number; lat: number; brake: boolean; lying?: boolean; paint?: string }) {
-  if (kind === 'car' || kind === 'auto') return <CarShape d={d} lat={lat} fill="url(#car)" brake={brake} len={kind === 'auto' ? 2.6 : 4.4} wid={kind === 'auto' ? 1.4 : 1.85} />
-  if (kind === 'bus') return <CarShape d={d} lat={lat} fill={paint ?? '#c8261f'} brake={brake} len={11.6} wid={2.55} />
-  if (kind === 'bike') return <CarShape d={d} lat={lat} fill="url(#car)" brake={brake} len={2} wid={0.8} />
+function Body({ kind, d, lat, brake, blink, lying, paint }: { kind: string; d: number; lat: number; brake: boolean; blink?: -1 | 1 | 2; lying?: boolean; paint?: string }) {
+  if (kind === 'car' || kind === 'auto') return <CarShape d={d} lat={lat} fill="url(#car)" brake={brake} blink={blink} len={kind === 'auto' ? 2.6 : 4.4} wid={kind === 'auto' ? 1.4 : 1.85} />
+  if (kind === 'bus') return <CarShape d={d} lat={lat} fill={paint ?? '#c8261f'} brake={brake} blink={blink} len={11.6} wid={2.55} />
+  if (kind === 'bike') return <CarShape d={d} lat={lat} fill="url(#car)" brake={brake} blink={blink} len={2} wid={0.8} />
   const x = X(lat, d)
   const y = Y(d)
   const s = Math.min(1.6, 30 / (d + EYE))

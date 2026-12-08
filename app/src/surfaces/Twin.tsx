@@ -5,6 +5,7 @@ import { useSim } from "../world/store";
 import { useWeather, weatherWords } from "../sense/weather";
 import { useEvents } from "../sync/events";
 import { SurfaceNav } from "../app/SurfaceNav";
+import { LoopFade } from "../app/LoopFade";
 import { STATE, StateGlyph, stateLine } from "../product/bits";
 import { useAtmos, type TimeOfDay } from "../world/atmos";
 import { useFilm } from "../world/film";
@@ -59,6 +60,7 @@ export default function Twin() {
       ) : (
         <>
           <SurfaceNav />
+          <LoopFade />
 
           {/* phones: one scrollable row under the nav; desktop: top right */}
           <div className="no-scrollbar absolute left-4 right-0 top-16 z-30 flex items-center gap-2 overflow-x-auto pr-8 md:right-4 md:pr-0 [mask-image:linear-gradient(to_right,black_82%,transparent)] md:[mask-image:none] md:left-auto md:top-4 md:flex-wrap md:justify-end md:overflow-visible">

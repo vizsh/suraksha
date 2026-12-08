@@ -121,6 +121,18 @@ export interface Obstacle {
   on: 0 | 1
 }
 
+/** A stretch where cars slow down: over a speed breaker, through water, past a pothole in the lane. */
+export interface SlowZone {
+  on: 0 | 1
+  s0: number
+  s1: number
+  /** lateral band it covers */
+  lo: number
+  hi: number
+  /** speed to keep inside it, m/s */
+  v: number
+}
+
 const LENGTH: Record<AmbientCar['kind'], number> = { car: 4.4, auto: 2.7, bike: 2.0 }
 const HALF_W: Record<AmbientCar['kind'], number> = { car: 0.9, auto: 0.72, bike: 0.42 }
 const CLEAR = 0.3 // lateral clearance kept from anything beside or ahead, metres
@@ -139,6 +151,7 @@ export function simulateTraffic(
   laneSets: [number[], number[]] = [[-3.5, 0, 3.5], [-3.5, 0, 3.5]],
   /** a two-way road: path2 is the route reversed, so the scripted cars can be seen head-on from it */
   twoWay = false,
+  slow: SlowZone[] = [],
 ): AmbientCar[] {
   const n = Math.ceil(loop / DT) + 1
   const WARM = 30 // seconds simulated before the loop starts, so queues are already formed
@@ -300,8 +313,19 @@ export function simulateTraffic(
         if (light === 'amber' && d < (c.v * c.v) / (2 * B) + 1) continue
         lead(Math.max(0.1, d), 0)
       }
+      // slow zones: ease down beforehand at a comfortable 1.8 m/s², hold the speed through them
+      let v0 = c.v0
+      for (const z of slow) {
+        if (z.on !== c.on || c.lat + c.hw < z.lo || c.lat - c.hw > z.hi) continue
+        const into = ahead(z.s0, c.s, L)
+        const limit = into <= z.s1 - z.s0 ? z.v : (() => {
+          const d = ahead(c.s, z.s0, L) - c.len / 2
+          return d < 90 ? Math.sqrt(z.v * z.v + 2 * 1.8 * Math.max(0, d)) : Infinity
+        })()
+        v0 = Math.min(v0, limit)
+      }
       const sStar = GAP + c.v * HEAD + (c.v * (c.v - vLead)) / (2 * Math.sqrt(A * B))
-      const r = c.v / c.v0
+      const r = c.v / Math.max(0.5, v0)
       let a = A * (1 - r * r * r * r - (gap === Infinity ? 0 : (Math.max(0, sStar) / Math.max(0.1, gap)) ** 2))
       a = Math.max(-9, Math.min(A, a))
       nextV[i] = Math.max(0, c.v + a * DT)

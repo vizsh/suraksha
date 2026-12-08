@@ -7,7 +7,7 @@ import { MagnifyingGlassIcon } from '@phosphor-icons/react'
 import { SURFACES } from './SurfaceNav'
 import { useSim } from '../world/store'
 import { useTwinCam } from '../world/twinCam'
-import { seek, pause, play, resync, clockState, setScenario } from '../world/clock'
+import { seek, pause, play, resync, clockState, setScenario, momentLink } from '../world/clock'
 import { SCENARIOS } from '../world/scenarios'
 import { useAtmos } from '../world/atmos'
 import { useFilm } from '../world/film'
@@ -127,6 +127,9 @@ export function CommandPalette() {
                   </Command.Item>
                   <Command.Item value="clock resync shared time" onSelect={run(resync)} className={item}>
                     Back to shared time
+                  </Command.Item>
+                  <Command.Item value="share copy link to this moment" onSelect={run(() => void navigator.clipboard?.writeText(momentLink()))} className={item}>
+                    Copy a link to this moment
                   </Command.Item>
                 </Command.Group>
                 <Command.Group heading="Layers and atmosphere" className={group}>

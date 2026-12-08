@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, LOOP } from './scenario'
+import { buildWorld, LOOP, sampleAgents } from './scenario'
 import { DT, lightAt, stopLine } from './traffic'
 import type { CorridorData } from './corridor'
 
@@ -66,5 +66,48 @@ describe('signals and background traffic', () => {
     }
     console.log('closest same-lane spacing', worst.toFixed(2), 'm, loop', LOOP)
     expect(worst).toBeGreaterThan(0.3) // bumper to bumper, never overlapping
+  })
+})
+
+describe('traffic slows where it should, and signals', () => {
+  const data = JSON.parse(readFileSync('public/data/corridor.json', 'utf8')) as CorridorData
+
+  it('slows to a crawl over the unpainted speed breaker (school run)', () => {
+    const w = buildWorld(data, 'orchard-school')
+    const fwd = w.sStart + w.marks.speedBreaker!
+    let crossings = 0
+    for (const c of w.traffic) {
+      // oncoming cars run on the route reversed: the breaker is at L - s for them
+      const at = c.opposite ? w.path.length - fwd : fwd
+      for (let i = 1; i < c.s.length; i++) {
+        if (c.s[i - 1] < at && c.s[i] >= at) {
+          crossings++
+          expect((c.s[i] - c.s[i - 1]) / DT, 'speed over the breaker').toBeLessThan(4.5)
+        }
+      }
+    }
+    expect(crossings).toBeGreaterThan(0)
+  })
+
+  it('eases off through standing water (monsoon)', () => {
+    const w = buildWorld(data, 'asm-monsoon')
+    const mid = w.sStart + (w.marks.water!.s0 + w.marks.water!.s1) / 2
+    let checked = 0
+    for (const c of w.traffic) {
+      if (c.lat[0] > Math.max(w.marks.water!.off0, w.marks.water!.off1)) continue
+      for (let i = 1; i < c.s.length; i++)
+        if (c.s[i - 1] < mid && c.s[i] >= mid) {
+          checked++
+          expect((c.s[i] - c.s[i - 1]) / DT, 'speed in the water').toBeLessThan(6)
+        }
+    }
+    expect(checked).toBeGreaterThan(0)
+  })
+
+  it('cars signal before they change lane', () => {
+    const w = buildWorld(data, 'jvlr-night')
+    let signalled = 0
+    for (let t = 0; t < 47; t += 0.1) for (const a of sampleAgents(w, t)) if (a.role === 'ambient' && (a.blink === 1 || a.blink === -1)) signalled++
+    expect(signalled).toBeGreaterThan(10)
   })
 })

@@ -3,7 +3,7 @@
 // defined in scenarios.ts; this file turns one into positions and timings.
 import { ROAD_WIDTH, buildRisk, chainRoad, Path, type CorridorData, type RiskField, type V2 } from './corridor'
 import { LOOP } from './clock'
-import { buildJunctions, simulateTraffic, type AmbientCar, type Junction, type Obstacle } from './traffic'
+import { buildJunctions, simulateTraffic, type AmbientCar, type Junction, type Obstacle, type SlowZone } from './traffic'
 import { EGO_PLATE, SCOUT_PLATE, scenarioById, type Crossing, type Marks, type ScenarioDef, type ScenarioId, type ScriptManoeuvre, type ScriptObs } from './scenarios'
 
 export { LOOP, EGO_PLATE, SCOUT_PLATE }
@@ -18,7 +18,8 @@ export interface Agent {
   heading: number
   connected: boolean
   role?: 'ego' | 'scout' | 'ambient' | 'stalled'
-  brake?: boolean // brake lights on (or hazard lights, flashing)
+  brake?: boolean // brake lights on
+  blink?: -1 | 1 | 2 // indicator lit right now: -1 left, 1 right, 2 both (hazard lights)
   paint?: string
   lying?: boolean
   height?: number
@@ -129,6 +130,18 @@ function roadObstacles(sc: ScenarioDef, sStart: number, L: number, mirror: boole
         const f = ob.at(t)
         return f ? { ...f, s: L - f.s, o: -f.o, v: -f.v } : null
       } })
+  return out
+}
+
+/** Where traffic slows down: the speed breaker, standing water, a pothole or debris in the lane. */
+function slowZones(sc: ScenarioDef, sStart: number, L: number, halfWidth: number, mirror: boolean): SlowZone[] {
+  const m = sc.marks
+  const out: SlowZone[] = []
+  if (m.speedBreaker !== undefined) out.push({ on: 0, s0: sStart + m.speedBreaker - 2, s1: sStart + m.speedBreaker + 2, lo: -halfWidth - 2, hi: halfWidth + 2, v: 3.3 })
+  if (m.water) out.push({ on: 0, s0: sStart + m.water.s0, s1: sStart + m.water.s1, lo: Math.min(m.water.off0, m.water.off1), hi: Math.max(m.water.off0, m.water.off1), v: 4.5 })
+  if (m.pothole !== undefined) out.push({ on: 0, s0: sStart + m.pothole - 2, s1: sStart + m.pothole + 2, lo: -1.2, hi: 1.2, v: 6 })
+  if (m.debris !== undefined) out.push({ on: 0, s0: sStart + m.debris - 4, s1: sStart + m.debris + 4, lo: -1.6, hi: 2.4, v: 5 })
+  if (mirror) for (const z of [...out]) out.push({ on: 1, s0: L - z.s1, s1: L - z.s0, lo: -z.hi, hi: -z.lo, v: z.v })
   return out
 }
 
@@ -279,6 +292,8 @@ export function buildWorld(data: CorridorData, id?: ScenarioId | string): World 
   ]
   const twoWay = !!oncoming.length && !!path2
   const laneSets: [number[], number[]] = [lanes, oncoming.length ? oncoming : lanes]
+  const roadKind = data.roads.find((rd) => rd.name && sc.route.test(rd.name))?.kind ?? 'primary'
+  const slow = slowZones(sc, sStart, path.length, (ROAD_WIDTH[roadKind] ?? 12) / 2, twoWay)
   // Simulate, then look for any background car that would still touch your car, the car ahead,
   // something standing on the road, or another car. Move those elsewhere on the road and simulate
   // again; the few that still conflict are left out. Nothing on screen ever drives through anything.
@@ -287,7 +302,7 @@ export function buildWorld(data: CorridorData, id?: ScenarioId | string): World 
   const ROUNDS = 4
   for (let round = 0; round < ROUNDS; round++) {
     const run = keep.map((i) => specs[i])
-    traffic = simulateTraffic(run, path, path2, junctions, scripted, LOOP, obstacles, laneSets, twoWay)
+    traffic = simulateTraffic(run, path, path2, junctions, scripted, LOOP, obstacles, laneSets, twoWay, slow)
     const bad = trafficConflicts(traffic, path.length, scripted, obstacles, twoWay)
     ;(globalThis as { __rounds?: string[] }).__rounds?.push(`${sc.id} r${round} bad ${bad.size}`)
     if (!bad.size) break
@@ -341,6 +356,10 @@ export function sampleAgents(w: World, t: number): Agent[] {
     }
     AGENTS.push({ id, kind, x: p.x, z: p.z, heading: heading + turn, connected, ...extra })
   }
+  // indicators flash at 1.5 Hz: on for the first half of each cycle
+  const lit = Math.floor(t * 3) % 2 === 0
+  const signal = (dLat: number): Agent['blink'] => (lit && Math.abs(dLat) > 0.25 ? (dLat > 0 ? 1 : -1) : undefined)
+  const laneSignal = (lane: (t: number) => number) => signal(lane(Math.min(LOOP - 0.01, t + 1.6)) - lane(t))
   const laneSlope = (lane: (t: number) => number, tab: Float32Array) => {
     const ds = lookup(tab, Math.min(LOOP - 0.01, t + 0.25)) - lookup(tab, Math.max(0, t - 0.25))
     return ds > 0.2 ? (lane(Math.min(LOOP - 0.01, t + 0.25)) - lane(Math.max(0, t - 0.25))) / ds : 0
@@ -351,16 +370,15 @@ export function sampleAgents(w: World, t: number): Agent[] {
     const c = lookup(tab, Math.min(LOOP - 0.01, t + 0.15))
     return (c - b - (b - a)) / (0.15 * 0.15) < -1
   }
-  put('ego', 'car', lookup(w.egoS, t), w.egoLane(t), true, { role: 'ego', brake: braking(w.egoS) }, path, 0, laneSlope(w.egoLane, w.egoS))
-  put('scout', 'car', lookup(w.scoutS, t), w.scoutLane(t), true, { role: 'scout', brake: braking(w.scoutS) }, path, 0, laneSlope(w.scoutLane, w.scoutS))
+  put('ego', 'car', lookup(w.egoS, t), w.egoLane(t), true, { role: 'ego', brake: braking(w.egoS), blink: laneSignal(w.egoLane) }, path, 0, laneSlope(w.egoLane, w.egoS))
+  put('scout', 'car', lookup(w.scoutS, t), w.scoutLane(t), true, { role: 'scout', brake: braking(w.scoutS), blink: laneSignal(w.scoutLane) }, path, 0, laneSlope(w.scoutLane, w.scoutS))
   if (marks.bus) put('bus', 'bus', sStart + marks.bus.s, marks.bus.off, false, { paint: marks.bus.paint })
   marks.crossings.forEach((c, i) => {
     if (t > c.t0 - 2 && t < c.t1 + 3) put(i ? `ped${i}` : 'ped', 'ped', sStart + c.s, crossingOffset(c, t), false, { height: c.height, shirt: c.shirt })
   })
   if (marks.barricade !== undefined) for (let i = 0; i < 6; i++) put(`cone${i}`, 'cone', sStart + marks.barricade - 4 + i * 2.2, -5.4 + i * 0.6, false)
-  // stopped cars with their hazard lights flashing
-  const hazard = Math.floor(t * 1.6) % 2 === 0
-  marks.stalled?.forEach((st, i) => (st.until ?? Infinity) > t && put(`stalled${i}`, 'car', sStart + st.s, st.off, false, { role: 'stalled', brake: hazard, paint: st.paint }, path, i % 2 ? 0.08 : -0.12))
+  // stopped cars with their hazard lights flashing (amber, both sides)
+  marks.stalled?.forEach((st, i) => (st.until ?? Infinity) > t && put(`stalled${i}`, 'car', sStart + st.s, st.off, false, { role: 'stalled', blink: lit ? 2 : undefined, paint: st.paint }, path, i % 2 ? 0.08 : -0.12))
   marks.cattle?.forEach((c, i) => {
     const k = ramp(t, c.t0, c.t1)
     const off = c.off0 + (c.off1 - c.off0) * k
@@ -379,7 +397,9 @@ export function sampleAgents(w: World, t: number): Agent[] {
     const k1 = Math.min(a.s.length - 1, k + 3)
     const ds = a.s[k1] - a.s[k0]
     const slope = ds > 0.2 ? (a.lat[k1] - a.lat[k0]) / ds : 0
-    put(`a${i}`, a.kind, lookup(a.s, t), lookup(a.lat, t), i % 3 === 0, { role: 'ambient', brake: a.brake[k] === 1 }, a.opposite && w.path2 ? w.path2 : path, 0, slope)
+    // signal from 1.6 s before a lane change until it is done
+    const kAhead = Math.min(a.lat.length - 1, k + 32)
+    put(`a${i}`, a.kind, lookup(a.s, t), lookup(a.lat, t), i % 3 === 0, { role: 'ambient', brake: a.brake[k] === 1, blink: signal(a.lat[kAhead] - a.lat[k]) }, a.opposite && w.path2 ? w.path2 : path, 0, slope)
   })
   return AGENTS
 }
