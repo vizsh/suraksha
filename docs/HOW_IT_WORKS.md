@@ -25,7 +25,7 @@ Click any part on the chapter bar to jump there. The voice menu lists the browse
 
 ## Every number comes from the engine
 
-Nothing in the narration or the figures panel is typed in. `world/howItWorks.ts` runs the scripted reports through the same fusion engine, relevance filter and on-device gate the app uses, and the script (`world/demoScript.ts`) fills its lines from those results. If the scenario or the engine changes, the narration changes with it. A test checks that every line is filled, that the walkthrough's sum matches the engine's confidence, and that your car is warned before its own camera sees the person.
+Nothing in the narration or the figures panel is typed in. `world/howItWorks.ts` runs the scripted reports through the same fusion engine, relevance filter and on-device gate the app uses, and the script (`world/demoScript.ts`) fills its lines from those results. If the scenario or the engine changes, the narration changes with it. A test checks that every line is filled, that the walkthrough's sum matches the engine's confidence, and that your car is warned before its own camera sees the person. Another plays the whole walkthrough on a simulated clock: every beat in order, each holding or playing the story at the second it says, and skip, back, pause and leaving (the twin's scenario and layers come back as they were).
 
 With the current scenario and engine:
 
