@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { EyeIcon, SpeakerHighIcon, SpeakerSlashIcon } from '@phosphor-icons/react'
 import { useSim } from '../world/store'
@@ -6,7 +6,8 @@ import { Contained, alertCopy, topAlert } from '../product/bits'
 import { HUD_H, HUD_W, Hud } from '../product/Car'
 import { SurfaceNav } from '../app/SurfaceNav'
 import { LoopFade } from '../app/LoopFade'
-import { chime, speak, useFatigue } from '../sense/fatigue'
+import { useFatigue } from '../sense/fatigue'
+import { ding, say, useVoice } from '../sense/voice'
 import { DriverMonitor } from '../product/DriverMonitor'
 import { useEvents } from '../sync/events'
 import { engineNow, simTime } from '../world/clock'
@@ -16,7 +17,8 @@ import { sampleAgents, EGO_PLATE } from '../world/scenario'
 export default function Drive() {
   const world = useSim((s) => s.world)!
   const feed = useSim((s) => s.feed)
-  const [voice, setVoice] = useState(false)
+  const voice = useVoice((v) => v.on)
+  const toggleVoice = useVoice((v) => v.toggle)
   const spoken = useRef(new Set<string>())
 
   // Speak each new critical or advisory alert once, in confidence-aware words.
@@ -30,9 +32,9 @@ export default function Drive() {
     const c = alertCopy(top)
     // place the chime on the threat's side of the road, relative to our lane
     const pan = (top.threat.offset - world.egoLane(useSim.getState().t)) / 6
-    chime(top.tier === 'critical', top.threat.kind === 'pedestrian' ? -0.8 : pan)
-    speak(`${c.title}. ${c.detail.replace(' m', ' metres')}.`)
-  }, [feed, voice])
+    ding(top.tier === 'critical', top.threat.kind === 'pedestrian' ? -0.8 : pan)
+    say(`${c.title}. ${c.detail.replace(' m', ' metres')}.`)
+  }, [feed, voice, world])
 
   return (
     <main className="relative h-[100dvh] overflow-hidden bg-night text-clay">
@@ -43,10 +45,7 @@ export default function Drive() {
       <LoopFade />
       <div className="absolute right-4 top-4 z-40 flex gap-2">
         <button
-          onClick={() => {
-            setVoice((v) => !v)
-            if (!voice) chime(false)
-          }}
+          onClick={toggleVoice}
           aria-pressed={voice}
           className="flex items-center gap-2 bg-night-2/90 px-3 py-1.5 text-[13px] text-clay hover:bg-night-2"
           style={{ boxShadow: 'inset 0 0 0 1px rgba(231,227,217,0.25)' }}
@@ -77,17 +76,17 @@ function MonitorAlerts() {
     if (attention === last.current) return
     last.current = attention
     const now = Date.now()
-    const say = (text: string, urgent = false) => {
+    const alert = (text: string, urgent = false) => {
       if (now - lastSpoken.current < 6000 && !urgent) return
       lastSpoken.current = now
-      chime(urgent)
-      speak(text)
+      ding(urgent)
+      say(text)
     }
-    if (attention === 'eyes-off-road') say('Eyes on the road.')
-    if (attention === 'looking-down') say('Eyes up. Put the phone away.')
-    if (attention === 'drowsy') say('You seem tired. There is a rest stop in 2 kilometres.')
+    if (attention === 'eyes-off-road') alert('Eyes on the road.')
+    if (attention === 'looking-down') alert('Eyes up. Put the phone away.')
+    if (attention === 'drowsy') alert('You seem tired. There is a rest stop in 2 kilometres.')
     if (attention === 'microsleep') {
-      say('Eyes on the road. Pull over when it is safe.', true)
+      alert('Eyes on the road. Pull over when it is safe.', true)
       const ego = sampleAgents(world, simTime()).find((a) => a.id === 'ego')!
       add({
         id: `monitor-${Date.now()}`,
@@ -108,7 +107,7 @@ function MonitorAlerts() {
     if (offFor < 4) urged.current = false
     else if (!urged.current) {
       urged.current = true
-      chime(true)
+      ding(true)
     }
   }, [offFor])
 

@@ -12,7 +12,7 @@ Each scenario is a script in [app/src/world/scenarios.ts](../app/src/world/scena
 | Late night: cattle in the lane, a rider against the traffic | JVLR, eastern stretch | Night | Two cows off the median in lane 3; a motorcycle riding the wrong way in the kerb lane | A resident, swerves, the car ahead and an oncoming car; the car ahead tracks the rider, swerves, and a city camera |
 | Morning rush: a crash ahead | Adi Shankaracharya Marg, northbound | Day | Two cars collide in lane 2; glass and a bumper on the road; lane closed, then cleared (the wrecks are towed at 39 s) | A wall of harsh braking; two dashcams and a resident; traffic police close the lane; the tow truck clears it |
 
-What changes per scenario: the route, the time of day and rain, background traffic (lanes, two-way roads, queues behind a closed lane), what stands on the road (bus, stalled cars with flashing hazards, cows, a wrong-way rider, crossing children, standing water, an open manhole, a speed breaker, crash debris), the cockpit's lane advice, the command palette's story moments, and film mode's six shots.
+What changes per scenario: the route, the time of day and rain, background traffic (lanes, two-way roads, queues behind a closed lane), what stands on the road (bus, stalled cars with flashing hazards, cows, a wrong-way rider, crossing children, standing water, an open manhole, a speed breaker, crash debris), the lane advice on the windshield and the in-dash screen (move left or right, stay in lane, slow, or stop; a test checks that your car does what it says and that every lane change is advised first), the command palette's story moments, and film mode's six shots.
 
 ## Ideas for the next scenarios
 

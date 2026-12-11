@@ -102,8 +102,10 @@ export interface ScenarioDef {
   /** the place the views centre on, metres from the start */
   focus: number
   marks: Marks
-  /** lane advice on the windshield */
-  advice: { t0: number; t1: number; text: string; toward: 'right' | 'left' }[]
+  /** advice on the windshield. `toward`: change lane left or right, keep this lane, stop, or slow
+   * down. Every lane change your car makes has advice before it starts, in the same direction
+   * (scenarios.test.ts checks this). */
+  advice: { t0: number; t1: number; text: string; toward: Advice }[]
   script: (ctx: ScriptCtx) => void
   beats: [number, string][]
   shots: ShotDef[]
@@ -114,6 +116,8 @@ export interface ScenarioDef {
   /** lane paint: dashed dividers and solid edge lines, as offsets */
   paint?: { dashes: number[]; edges: number[] }
 }
+
+export type Advice = 'left' | 'right' | 'stay' | 'stop' | 'slow'
 
 const ramp = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)))
 const smooth = (x: number) => x * x * (3 - 2 * x)
@@ -219,8 +223,8 @@ const asmMonsoon: ScenarioDef = {
   focus: 240,
   marks: { water: M.water, stalled: [{ s: M.stalled, off: -5.4, paint: '#c9c4b8' }], manhole: { s: M.manhole, off: -3.2 }, crossings: [] },
   advice: [
-    { t0: 17, t1: 23, text: 'Standing water ahead, about 40 cm. Slow to 10 km/h.', toward: 'right' },
-    { t0: 25, t1: 30, text: 'Open manhole reported in lane 1. Keep to lane 2.', toward: 'right' },
+    { t0: 16.5, t1: 22.5, text: 'Standing water ahead, about 40 cm. Slow to 10 km/h.', toward: 'slow' },
+    { t0: 24, t1: 29, text: 'Open manhole reported in lane 1. Move to lane 2.', toward: 'right' },
   ],
   script: ({ at, add, swerve, brake }) => {
     const w = (M.water.s0 + M.water.s1) / 2
@@ -294,8 +298,11 @@ const orchardSchool: ScenarioDef = {
   focus: S.bus,
   marks: { bus: { s: S.bus, off: -2.6, paint: '#f2b705' }, stalled: [{ s: S.van, off: -2.6, paint: '#e8e6df' }], speedBreaker: S.breaker, crossings: kids },
   advice: [
-    { t0: 5, t1: 9, text: 'Van double-parked ahead. Pass with care.', toward: 'right' },
-    { t0: 20, t1: 29, text: 'Children crossing behind the school bus. Stop and wait.', toward: 'left' },
+    { t0: 4.5, t1: 9, text: 'Van double-parked ahead. Pass it on the right.', toward: 'right' },
+    { t0: 11.5, t1: 15, text: 'Van passed. Back to your lane.', toward: 'left' },
+    { t0: 20, t1: 29, text: 'Children crossing behind the school bus. Stop and wait.', toward: 'stop' },
+    { t0: 29.5, t1: 34, text: 'Children have crossed. Pass the bus slowly on the right.', toward: 'right' },
+    { t0: 41, t1: 45, text: 'Bus passed. Back to your lane.', toward: 'left' },
   ],
   script: ({ at, add, swerve, crossingAt }) => {
     // the speed breaker: felt for days, never painted
@@ -362,7 +369,8 @@ const jvlrCattle: ScenarioDef = {
   },
   advice: [
     { t0: 12, t1: 17, text: 'Motorcycle coming the wrong way in the kerb lane. Move to lane 2.', toward: 'right' },
-    { t0: 20, t1: 27, text: 'Cattle in lane 3 ahead. Stay in lane 2.', toward: 'left' },
+    { t0: 20, t1: 27, text: 'Cattle in lane 3 ahead. Stay in lane 2.', toward: 'stay' },
+    { t0: 37, t1: 42, text: 'Cattle and rider passed. Back to lane 1.', toward: 'left' },
   ],
   script: ({ at, add, swerve }) => {
     add({ ...base('animal'), key: 'cattle-citizen', at: 3, source: 'citizen', sourceId: 'resident-ward-s-90', reputation: 0.7, pos: at(C.cattle + 4, 5, 6), conf: 0.85, who: 'Resident, ward S', how: 'Report: cows on JVLR near the median', note: '2 cows' })
@@ -426,7 +434,7 @@ const asmCrash: ScenarioDef = {
   },
   advice: [
     { t0: 12, t1: 18, text: 'Crash in lane 2 ahead. Move to lane 1.', toward: 'left' },
-    { t0: 40, t1: 44, text: 'Lane 2 cleared. Traffic back to normal.', toward: 'right' },
+    { t0: 39, t1: 44, text: 'Lane 2 cleared. Back to lane 2.', toward: 'right' },
   ],
   script: ({ at, add, brake }) => {
     for (const [t, v, ds, off] of [[2.6, 'MH-02 HB 1009', -6, 0], [3.0, 'MH-01 KT 5528', -9, 0], [3.3, 'MH-02 RZ 7719', -12, 0.5], [3.9, 'MH-04 UA 6610', -10, 2.5], [4.4, 'MH-43 MM 2081', -13, -1.5]] as const) brake(t, v, K.crash + ds, off)

@@ -2,21 +2,23 @@
 // navigation (3D, the route glowing ahead), a driver-assist lane view where every car, person,
 // animal and hazard sits in its real lane at its real distance, and the cluster (speed, limit,
 // driver attention, what the network knows). Everything on it is read from the simulation.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { ArrowUpIcon, CloudRainIcon, EyeIcon, MoonIcon, NavigationArrowIcon, SunIcon, WifiHighIcon } from '@phosphor-icons/react'
 import { NavCanvas } from '../three/Canvases'
-import { egoSpeed, sampleAgents, type World } from '../world/scenario'
-import { useSim, type FeedView } from '../world/store'
+import { LaneCanvas } from './LaneView'
+import { egoSpeed, type World } from '../world/scenario'
+import { useSim } from '../world/store'
 import { simTime } from '../world/clock'
 import { useAtmos } from '../world/atmos'
 import { useWeather } from '../sense/weather'
 import { useFatigue } from '../sense/fatigue'
 import { ATTN } from './DriverMonitor'
 import { STATE, StateGlyph, alertCopy, topAlert } from './bits'
-import { laneOf, stoppingDistance } from '../engine/relevance'
+import { laneOf } from '../engine/relevance'
 import { DriveSummary, EvidenceSheet, NetworkFeed, REPORTS, ReportRail, ReportToast, RouteStrip, SettingsButton, SettingsDrawer, VoiceToggle, useDashReport, useDashVoice } from './DashExtras'
 import { shownFeed, useDashPrefs } from './dashPrefs'
+import { useVoice } from '../sense/voice'
 import type { HazardKind } from '../engine/types'
 
 const GLASS = 'rounded-[28px] bg-[linear-gradient(180deg,rgba(255,255,255,0.055),rgba(255,255,255,0.018))]'
@@ -42,7 +44,7 @@ function useFrameTime(fps = 30) {
 }
 
 export function DashScreen({ world }: { world: World }) {
-  const [voice, setVoice] = useState(false)
+  const voice = useVoice((v) => v.on)
   const [open, setOpen] = useState<string | null>(null)
   const [settings, setSettings] = useState(false)
   const [sent, setSent] = useState<{ id: string; label: string } | null>(null)
@@ -51,10 +53,10 @@ export function DashScreen({ world }: { world: World }) {
   useDashVoice(world, voice)
 
   // keys: P W D S report, V voice, Esc closes. Digits switch surfaces app-wide, so none here.
-  const keys = useRef({ onReport, setVoice, voice })
+  const keys = useRef({ onReport })
   useEffect(() => {
-    keys.current = { onReport, setVoice, voice }
-  }, [onReport, voice])
+    keys.current = { onReport }
+  }, [onReport])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
@@ -68,7 +70,7 @@ export function DashScreen({ world }: { world: World }) {
       }
       const rep = REPORTS.find((x) => x.key === k)
       if (rep) keys.current.onReport(rep.kind, rep.label)
-      else if (k === 'v') keys.current.setVoice(!keys.current.voice)
+      else if (k === 'v') useVoice.getState().toggle()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -76,7 +78,7 @@ export function DashScreen({ world }: { world: World }) {
 
   return (
     <div className="relative h-[720px] w-[1920px] overflow-hidden text-[#e9edf1]" style={{ background: 'radial-gradient(120% 140% at 50% 0%, #121a21 0%, #070a0d 60%, #040608 100%)', fontFeatureSettings: '"tnum"' }}>
-      <StatusBar world={world} voice={voice} setVoice={setVoice} onSettings={() => setSettings((v) => !v)} />
+      <StatusBar world={world} onSettings={() => setSettings((v) => !v)} />
       <div className="absolute inset-x-6 bottom-6 top-[76px] grid grid-cols-[760px_1fr_440px] gap-5">
         <NavPane world={world} onReport={onReport} sent={sent} clearSent={() => setSent(null)} />
         <LanePane world={world} open={open} setOpen={setOpen} />
@@ -87,7 +89,7 @@ export function DashScreen({ world }: { world: World }) {
   )
 }
 
-function StatusBar({ world, voice, setVoice, onSettings }: { world: World; voice: boolean; setVoice: (v: boolean) => void; onSettings: () => void }) {
+function StatusBar({ world, onSettings }: { world: World; onSettings: () => void }) {
   const [clock, setClock] = useState(() => new Date())
   useEffect(() => {
     const id = setInterval(() => setClock(new Date()), 15_000)
@@ -117,7 +119,7 @@ function StatusBar({ world, voice, setVoice, onSettings }: { world: World; voice
         </span>
         SuRaksha Mesh{linked ? ` · ${linked} on route` : ''}
       </span>
-      <VoiceToggle on={voice} set={setVoice} />
+      <VoiceToggle />
       <SettingsButton onOpen={onSettings} />
       <WifiHighIcon size={26} className="text-white/70" />
     </div>
@@ -172,126 +174,35 @@ function NavPane({ world, onReport, sent, clearSent }: { world: World; onReport:
 }
 
 // ---------------------------------------------------------------------------------------------
-// Driver-assist lane view
+// Driver-assist lane view (3D, in LaneView.tsx)
 // ---------------------------------------------------------------------------------------------
 
-const VW = 640
-const VH = 600
-const HORIZON = 118
-const EYE = 34 // metres the eye sits behind (and above) your car: a gentle perspective
-const K = (VH - 60 - HORIZON) * EYE // y scale: your car sits near the bottom
-const SX = (150 * EYE) / 3.5 // a 3.5 m lane is 150 px wide at your car
-const FAR = 170 // metres of road drawn
-
-const Y = (d: number) => HORIZON + K / Math.max(1, d + EYE)
-const X = (lat: number, d: number) => VW / 2 + (lat * SX) / Math.max(1, d + EYE)
-
 function LanePane({ world, open, setOpen }: { world: World; open: string | null; setOpen: (id: string | null) => void }) {
-  const t = useFrameTime(30)
-  const atmosRain = useAtmos((st) => st.rain)
+  const t = useSim((s) => s.t)
   const alerts = useDashPrefs((p) => p.alerts)
-  const envelope = useDashPrefs((p) => p.envelope)
   const feed = useSim((s) => s.feed)
-  const scene = useMemo(() => {
-    const agents = sampleAgents(world, t)
-    const ego = agents.find((a) => a.id === 'ego')!
-    const pe = world.path.project(ego.x, ego.z)
-    const egoOff = world.egoLane(t)
-    const items = agents
-      .filter((a) => a.id !== 'ego' && a.kind !== 'cone')
-      .map((a) => {
-        const dx = a.x - ego.x
-        const dz = a.z - ego.z
-        if (dx * dx + dz * dz > 230 * 230) return null
-        const p = world.path.project(a.x, a.z)
-        const d = p.s - pe.s
-        const lat = p.offset - egoOff
-        if (d < -12 || d > FAR || Math.abs(lat) > 16) return null
-        return { a, d, lat }
-      })
-      .filter(Boolean) as { a: ReturnType<typeof sampleAgents>[number]; d: number; lat: number }[]
-    return { items: items.sort((p, q) => q.d - p.d), egoOff, egoBlink: ego.blink }
-  }, [world, t])
-
-  const lanes = world.scenario.traffic.lanes
-  const oncoming = (world.scenario.traffic.oncoming ?? []).map((o) => -o)
-  const all = [...lanes, ...oncoming].sort((a, b) => a - b)
-  const edgeL = all[0] - 1.75
-  const edgeR = all[all.length - 1] + 1.75
-  const dividers = all.slice(0, -1).map((l, i) => (l + all[i + 1]) / 2)
   const advice = world.scenario.advice.find((a) => t > a.t0 && t < a.t1)
-  const hazards = feed.filter((f) => f.ahead < FAR && f.ahead > -5 && f.threat.state !== 'predicted' && f.threat.kind !== 'risk-zone')
-  const rel = (o: number) => o - scene.egoOff
-  const strip = (l0: number, l1: number, d0: number, d1: number) => `M${X(l0, d0)} ${Y(d0)} L${X(l0, d1)} ${Y(d1)} L${X(l1, d1)} ${Y(d1)} L${X(l1, d0)} ${Y(d0)} Z`
-
+  const ring = advice?.toward === 'stop' ? '#e0401f' : advice?.toward === 'slow' ? '#d19a1c' : '#4aa3ff'
   return (
     <section className={'relative overflow-hidden ' + GLASS} style={RING}>
+      {/* the road ahead in 3D: every car, person and animal in its lane, hazards pinned where they are */}
+      <LaneCanvas world={world} onOpen={setOpen} className="absolute inset-0" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-28 bg-gradient-to-b from-[#0a0f14] to-transparent" />
       <div className="absolute left-6 top-5 z-10 text-[18px] uppercase tracking-[0.16em] text-white/45">Road ahead</div>
       <div className="absolute inset-x-6 top-14 z-10">
         <AlertCard onOpen={setOpen} />
       </div>
-      <svg viewBox={`0 0 ${VW} ${VH}`} className="absolute inset-x-0 bottom-0 h-[86%] w-full" preserveAspectRatio="xMidYMax meet" aria-label="Lane view: cars and hazards in their lanes">
-        <defs>
-          <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#1a222a" stopOpacity="0" />
-            <stop offset="0.35" stopColor="#1a222a" stopOpacity="0.85" />
-            <stop offset="1" stopColor="#26313b" />
-          </linearGradient>
-          <linearGradient id="car" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#8b98a5" />
-            <stop offset="1" stopColor="#4c5864" />
-          </linearGradient>
-          <linearGradient id="ego" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#f4f7fa" />
-            <stop offset="1" stopColor="#aeb9c4" />
-          </linearGradient>
-          <radialGradient id="egoGlow">
-            <stop offset="0" stopColor="#4aa3ff" stopOpacity="0.45" />
-            <stop offset="1" stopColor="#4aa3ff" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        {/* the carriageway */}
-        <path d={strip(rel(edgeL), rel(edgeR), -12, FAR)} fill="url(#road)" />
-        {/* advised lane */}
-        {advice && (
-          <path d={strip(rel(laneTarget(world, t + 3)) - 1.6, rel(laneTarget(world, t + 3)) + 1.6, 2, 120)} fill="#4aa3ff" opacity={0.16} />
-        )}
-        {/* lane lines: solid edges, dashed dividers moving past as you drive */}
-        {[edgeL, edgeR].map((o) => (
-          <path key={o} d={`M${X(rel(o), -12)} ${Y(-12)} L${X(rel(o), FAR)} ${Y(FAR)}`} stroke="rgba(233,237,241,0.55)" strokeWidth={3} fill="none" />
-        ))}
-        {dividers.map((o) =>
-          Array.from({ length: Math.ceil(FAR / 12) + 2 }, (_, i) => {
-            const phase = (world.egoS[Math.min(world.egoS.length - 1, Math.round(t / 0.05))] % 12) || 0
-            const d0 = i * 12 - phase - 10
-            if (d0 > FAR - 5 || d0 + 5 < -12) return null
-            return <path key={o + ':' + i} d={`M${X(rel(o), d0)} ${Y(d0)} L${X(rel(o), d0 + 5)} ${Y(d0 + 5)}`} stroke="rgba(233,237,241,0.45)" strokeWidth={2.4} />
-          }),
-        )}
-        {/* where you could stop: the same formula the engine uses to call a warning critical */}
-        {envelope && <StopEnvelope speed={egoSpeed(world, t)} wet={atmosRain || !!world.scenario.rain} night={world.scenario.time === 'night'} hazards={hazards} rel={rel} strip={strip} />}
-        {/* hazards from the network, on their lane at their distance */}
-        {hazards.map((f) => (
-          <HazardMark key={f.id} f={f} lat={rel(f.threat.offset ?? 0)} onOpen={() => setOpen(f.id)} />
-        ))}
-        {/* everything else on the road */}
-        {scene.items.map(({ a, d, lat }) => (
-          <Body key={a.id} kind={a.kind} d={d} lat={lat} brake={!!a.brake} blink={a.blink} lying={a.lying} paint={a.paint} />
-        ))}
-        {/* your car */}
-        <ellipse cx={X(0, 0)} cy={Y(0) + 6} rx={120} ry={34} fill="url(#egoGlow)" />
-        <CarShape d={0} lat={0} fill="url(#ego)" ego blink={scene.egoBlink} />
-      </svg>
       <AnimatePresence>{open && <EvidenceSheet key={open} id={open} world={world} onClose={() => setOpen(null)} />}</AnimatePresence>
       <DriveSummary world={world} />
       <AnimatePresence>
         {advice && !open && (alerts === 'all' || feed.some((f) => f.tier === 'critical')) && (
           <motion.div
+            key={advice.text}
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-x-6 bottom-5 text-balance rounded-[20px] bg-[#0b1218]/90 px-5 py-3 text-center text-[20px] leading-snug text-white/90"
-            style={{ boxShadow: 'inset 0 0 0 1.5px rgba(74,163,255,0.7)' }}
+            className="absolute inset-x-6 bottom-5 z-10 text-balance rounded-[20px] bg-[#0b1218]/90 px-5 py-3 text-center text-[20px] leading-snug text-white/90"
+            style={{ boxShadow: `inset 0 0 0 1.5px ${ring}b3` }}
           >
             {advice.text}
           </motion.div>
@@ -299,10 +210,6 @@ function LanePane({ world, open, setOpen }: { world: World; open: string | null;
       </AnimatePresence>
     </section>
   )
-}
-
-function laneTarget(world: World, t: number) {
-  return world.egoLane(Math.min(47.9, t))
 }
 
 function AlertCard({ onOpen }: { onOpen: (id: string) => void }) {
@@ -323,7 +230,8 @@ function AlertCard({ onOpen }: { onOpen: (id: string) => void }) {
           aria-label={`${alertCopy(top).title}: show the evidence`}
           className="flex cursor-pointer items-center gap-4 rounded-[22px] px-5 py-4"
           style={{
-            background: `linear-gradient(90deg, ${STATE[top.threat.state].color}33, rgba(11,18,24,0.88) 55%)`,
+            background: `linear-gradient(90deg, ${STATE[top.threat.state].color}40, ${STATE[top.threat.state].color}00 60%), rgba(10,15,20,0.93)`,
+            backdropFilter: 'blur(14px)',
             boxShadow: `inset 0 0 0 ${top.tier === 'critical' ? 2 : 1}px ${STATE[top.threat.state].color}`,
           }}
         >
@@ -338,100 +246,6 @@ function AlertCard({ onOpen }: { onOpen: (id: string) => void }) {
         </motion.div>
       )}
     </AnimatePresence>
-  )
-}
-
-const ALL_LANES = new Set(['pedestrian', 'waterlogging', 'animal', 'risk-zone'])
-
-/** A band on your lane to where you could stop, and a fainter one to where a warning turns critical. */
-function StopEnvelope({ speed, wet, night, hazards, rel, strip }: { speed: number; wet: boolean; night: boolean; hazards: FeedView[]; rel: (o: number) => number; strip: (l0: number, l1: number, d0: number, d1: number) => string }) {
-  const stop = stoppingDistance(speed, wet) * (night ? 1.25 : 1)
-  const crit = stop * 1.8
-  if (stop < 3) return null
-  const inside = hazards.some((f) => f.ahead > 0 && f.ahead < crit && (ALL_LANES.has(f.threat.kind) || Math.abs(rel(f.threat.offset ?? 0)) < 2))
-  const c = inside ? '#e0401f' : '#4aa3ff'
-  const near = Math.min(stop, FAR)
-  const far = Math.min(crit, FAR)
-  return (
-    <g>
-      <path d={strip(-1.5, 1.5, 2.6, far)} fill={c} opacity={0.07} />
-      <path d={strip(-1.5, 1.5, 2.6, near)} fill={c} opacity={inside ? 0.26 : 0.16} />
-      <path d={`M${X(-1.7, near)} ${Y(near)} L${X(1.7, near)} ${Y(near)}`} stroke={c} strokeWidth={3} />
-      <text x={X(1.9, near) + 8} y={Y(near) + 5} fontSize={15} fill={c} style={{ fontVariantNumeric: 'tabular-nums' }}>
-        stop {Math.round(stop)} m{wet ? ', wet' : ''}
-      </text>
-    </g>
-  )
-}
-
-function HazardMark({ f, lat, onOpen }: { f: FeedView; lat: number; onOpen: () => void }) {
-  const d = Math.max(0, f.ahead)
-  const c = STATE[f.threat.state].color
-  const y0 = Y(d + 5)
-  const y1 = Y(Math.max(-2, d - 5))
-  const w = (k: number) => (1.7 * SX) / (k + EYE)
-  const x = X(lat, d)
-  return (
-    <g onClick={onOpen} style={{ cursor: 'pointer' }}>
-      {/* a hazard zone painted on its lane */}
-      <path d={`M${X(lat, d + 5) - w(d + 5)} ${y0} L${X(lat, d + 5) + w(d + 5)} ${y0} L${X(lat, d - 5) + w(d - 5)} ${y1} L${X(lat, d - 5) - w(d - 5)} ${y1} Z`} fill={c} opacity={f.threat.state === 'confirmed' ? 0.32 : 0.18} />
-      <path d={`M${X(lat, d + 5) - w(d + 5)} ${y0} L${X(lat, d + 5) + w(d + 5)} ${y0} L${X(lat, d - 5) + w(d - 5)} ${y1} L${X(lat, d - 5) - w(d - 5)} ${y1} Z`} fill="none" stroke={c} strokeWidth={2} strokeDasharray={f.threat.state === 'confirmed' ? undefined : '6 5'} />
-      <g transform={`translate(${x} ${Y(d) - 46 * Math.min(1, 40 / (d + 20))})`}>
-        <rect x={-54} y={-15} width={108} height={30} rx={15} fill="rgba(11,18,24,0.88)" stroke={c} strokeWidth={1.5} />
-        <text x={0} y={6} textAnchor="middle" fontSize={16} fill="#e9edf1" style={{ fontVariantNumeric: 'tabular-nums' }}>
-          {Math.round(d)} m
-        </text>
-      </g>
-    </g>
-  )
-}
-
-function CarShape({ d, lat, fill, ego = false, brake = false, blink, len = 4.4, wid = 1.85 }: { d: number; lat: number; fill: string; ego?: boolean; brake?: boolean; blink?: -1 | 1 | 2; len?: number; wid?: number }) {
-  const yf = Y(d + len / 2)
-  const yr = Y(d - len / 2)
-  const hw = (z: number) => ((wid / 2) * SX) / Math.max(1, z + EYE)
-  const xf = X(lat, d + len / 2)
-  const xr = X(lat, d - len / 2)
-  const body = `M${xf - hw(d + len / 2) * 0.86} ${yf} Q${xf} ${yf - 6 * (hw(d) / 40)} ${xf + hw(d + len / 2) * 0.86} ${yf} L${xr + hw(d - len / 2)} ${yr - 4} Q${xr} ${yr + 4} ${xr - hw(d - len / 2)} ${yr - 4} Z`
-  const roofY0 = yf + (yr - yf) * 0.3
-  const roofY1 = yf + (yr - yf) * 0.72
-  const xm = (xf + xr) / 2
-  const hm = hw(d) * 0.62
-  return (
-    <g>
-      <path d={body} fill={fill} stroke={ego ? '#4aa3ff' : 'rgba(255,255,255,0.12)'} strokeWidth={ego ? 2.5 : 1} />
-      <rect x={xm - hm} y={roofY0} width={hm * 2} height={Math.max(2, roofY1 - roofY0)} rx={hm * 0.4} fill={ego ? '#1f2a35' : 'rgba(10,14,18,0.55)'} />
-      <rect x={xr - hw(d - len / 2) * 0.8} y={yr - 6} width={hw(d - len / 2) * 0.42} height={4} rx={2} fill={brake ? '#ff3b2f' : '#7a1d18'} />
-      <rect x={xr + hw(d - len / 2) * 0.38} y={yr - 6} width={hw(d - len / 2) * 0.42} height={4} rx={2} fill={brake ? '#ff3b2f' : '#7a1d18'} />
-      {/* indicators: amber at the corners on the side the car is turning to, both for hazard lights */}
-      {blink !== undefined &&
-        [-1, 1]
-          .filter((side) => blink === 2 || blink === side)
-          .map((side) => (
-            <g key={side} fill="#ffb02e">
-              <circle cx={xr + side * hw(d - len / 2) * 1.02} cy={yr - 4} r={Math.max(2.2, hw(d) * 0.16)} />
-              <circle cx={xf + side * hw(d + len / 2) * 0.92} cy={yf + 2} r={Math.max(1.8, hw(d) * 0.13)} />
-            </g>
-          ))}
-    </g>
-  )
-}
-
-function Body({ kind, d, lat, brake, blink, lying, paint }: { kind: string; d: number; lat: number; brake: boolean; blink?: -1 | 1 | 2; lying?: boolean; paint?: string }) {
-  if (kind === 'car' || kind === 'auto') return <CarShape d={d} lat={lat} fill="url(#car)" brake={brake} blink={blink} len={kind === 'auto' ? 2.6 : 4.4} wid={kind === 'auto' ? 1.4 : 1.85} />
-  if (kind === 'bus') return <CarShape d={d} lat={lat} fill={paint ?? '#c8261f'} brake={brake} blink={blink} len={11.6} wid={2.55} />
-  if (kind === 'bike') return <CarShape d={d} lat={lat} fill="url(#car)" brake={brake} blink={blink} len={2} wid={0.8} />
-  const x = X(lat, d)
-  const y = Y(d)
-  const s = Math.min(1.6, 30 / (d + EYE))
-  if (kind === 'cow')
-    return <ellipse cx={x} cy={y} rx={(lying ? 22 : 16) * s} ry={10 * s} fill="#a88d6c" stroke="#e0b45a" strokeWidth={2} />
-  // a person: a dot with a halo, in the threat colour, so they read at a glance
-  return (
-    <g>
-      <circle cx={x} cy={y} r={14 * s} fill="#e0401f" opacity={0.25} />
-      <circle cx={x} cy={y} r={7 * s} fill="#ffb4a2" stroke="#e0401f" strokeWidth={2} />
-    </g>
   )
 }
 

@@ -2,7 +2,7 @@
 // Local frame: +z forward, +y up, origin on the ground at the vehicle centre.
 // Each model is a set of parts, one geometry per material, so every part can be instanced.
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 
 export type PartKind = 'paint' | 'glass' | 'tyre' | 'rim' | 'head' | 'tail' | 'trim' | 'accent' | 'rider' | 'hide' | 'blinkL' | 'blinkR'
@@ -57,19 +57,124 @@ const merge = (gs: THREE.BufferGeometry[]) => {
   return m
 }
 
-function car(L: number, W: number, bodyH: number, cabinH: number, cabinLen: number, clearance: number, rear: number): Model {
-  const y0 = clearance + bodyH / 2
-  const body = taper(rbox(W, bodyH, L, 0.16, 0, y0, 0), y0, 0.97, 0.9, 0.96, 0)
-  const cabinY = clearance + bodyH + cabinH / 2 - 0.04
-  const cabinZ = -L * 0.05 * rear
-  const cabin = taper(rbox(W * 0.9, cabinH, cabinLen, 0.12, 0, cabinY, cabinZ), cabinY, 0.86, 0.62, 0.82, cabinZ)
-  const roof = taper(rbox(W * 0.78, 0.06, cabinLen * 0.7, 0.03, 0, cabinY + cabinH / 2 - 0.01, cabinZ - 0.05), -10, 1, 1, 1, 0)
-  const { tyre, rim } = wheels([-W / 2 + 0.12, W / 2 - 0.12], [L * 0.33, -L * 0.33], 0.31, 0.22)
-  const head = merge([box(0.42, 0.09, 0.05, -W / 2 + 0.33, y0 + 0.1, L / 2 - 0.02), box(0.42, 0.09, 0.05, W / 2 - 0.33, y0 + 0.1, L / 2 - 0.02)])
-  const tail = merge([box(0.36, 0.1, 0.05, -W / 2 + 0.3, y0 + 0.12, -L / 2 + 0.02), box(0.36, 0.1, 0.05, W / 2 - 0.3, y0 + 0.12, -L / 2 + 0.02)])
-  const trim = merge([box(W * 0.92, 0.16, 0.08, 0, clearance + 0.12, L / 2 - 0.03), box(W * 0.92, 0.16, 0.08, 0, clearance + 0.12, -L / 2 + 0.03)])
-  const side = (x: number) => merge([box(0.11, 0.08, 0.05, x * (W / 2 - 0.07), y0 + 0.1, L / 2 - 0.01), box(0.1, 0.1, 0.05, x * (W / 2 - 0.07), y0 + 0.12, -L / 2 + 0.01), box(0.03, 0.05, 0.12, x * (W / 2 + 0.005), y0 + 0.14, L * 0.3)])
-  return { paint: merge([body, roof]), glass: cabin, tyre, rim, head, tail, trim, blinkL: side(1), blinkR: side(-1) }
+/** Proportions of a car's side profile, in metres. */
+interface CarSpec {
+  L: number
+  W: number
+  sill: number // bottom edge of the body
+  nose: number // top of the front bumper
+  hood: number // hood height at its front edge
+  belt: number // beltline at the windshield base
+  beltRear: number // beltline at the rear
+  roof: number
+  wsBase: number // windshield base, from the front
+  wsTop: number // windshield top, from the front
+  roofEnd: number // end of the roof, from the rear
+  glassEnd: number // bottom of the rear glass, from the rear
+  wheelR: number
+  wheelZ: number // wheel centres from the middle, as a share of the length
+}
+
+const HATCH: CarSpec = { L: 3.85, W: 1.73, sill: 0.3, nose: 0.6, hood: 0.8, belt: 0.92, beltRear: 0.98, roof: 1.52, wsBase: 1.0, wsTop: 1.78, roofEnd: 0.38, glassEnd: 0.12, wheelR: 0.31, wheelZ: 0.32 }
+const SEDAN: CarSpec = { L: 4.45, W: 1.76, sill: 0.28, nose: 0.58, hood: 0.76, belt: 0.9, beltRear: 0.98, roof: 1.47, wsBase: 1.3, wsTop: 2.1, roofEnd: 1.05, glassEnd: 0.6, wheelR: 0.31, wheelZ: 0.31 }
+const SUV: CarSpec = { L: 4.4, W: 1.82, sill: 0.42, nose: 0.8, hood: 1.0, belt: 1.08, beltRear: 1.12, roof: 1.74, wsBase: 1.15, wsTop: 1.85, roofEnd: 0.2, glassEnd: 0.12, wheelR: 0.36, wheelZ: 0.32 }
+
+/** A side profile (z forward, y up) extruded across the width with rounded edges, centred on x. */
+function extrudeSide(shape: THREE.Shape, width: number, bevel: number) {
+  const depth = Math.max(0.01, width - 2 * bevel)
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelSegments: 4, curveSegments: 12 })
+  g.rotateY(-Math.PI / 2)
+  g.translate(depth / 2, 0, 0)
+  return g
+}
+
+/** Smooth shading across a part, without texture coordinates, ready to merge with other smooth parts. */
+function smooth(g: THREE.BufferGeometry) {
+  g.deleteAttribute('uv')
+  g.deleteAttribute('normal')
+  const m = mergeVertices(g, 1e-4)
+  m.computeVertexNormals()
+  return m.toNonIndexed()
+}
+
+/** A car from its side profile: a sculpted body with wheel arches, a dark glasshouse that narrows to
+ * the roof, a painted roof, shaped lamps, grille, sills and mirrors. */
+function car(c: CarSpec): Model {
+  const { L, W } = c
+  const k = 0.08 * 0.8 // the bevel grows the outline by this much
+  const zf = L / 2 - k
+  const zr = -L / 2 + k
+  const sill = c.sill + k
+
+  // the body below the windows
+  const b = new THREE.Shape()
+  b.moveTo(zf - 0.16, sill)
+  b.quadraticCurveTo(zf, sill + 0.01, zf, sill + 0.16)
+  b.lineTo(zf - 0.02, c.nose - k)
+  b.quadraticCurveTo(zf - 0.05, c.hood - k, zf - 0.32, c.hood - k + 0.02)
+  b.quadraticCurveTo(zf - c.wsBase * 0.62, c.belt - k - 0.01, zf - c.wsBase, c.belt - k)
+  b.lineTo(zr + 0.22, c.beltRear - k)
+  b.quadraticCurveTo(zr + 0.01, c.beltRear - k - 0.01, zr, c.beltRear - k - 0.18)
+  b.lineTo(zr + 0.02, sill + 0.18)
+  b.quadraticCurveTo(zr, sill, zr + 0.16, sill)
+  for (const zw of [-L * c.wheelZ, L * c.wheelZ]) {
+    const ra = c.wheelR + 0.07 + k
+    const a = Math.asin(Math.max(-0.99, Math.min(0.99, (sill - c.wheelR) / ra)))
+    b.lineTo(zw - ra * Math.cos(a), sill)
+    b.absarc(zw, c.wheelR, ra, Math.PI - a, a, true)
+  }
+  b.lineTo(zf - 0.16, sill)
+  const body = smooth(extrudeSide(b, W, 0.08))
+
+  // the glasshouse, starting inside the body so no gap shows
+  const g = new THREE.Shape()
+  const wb = zf - c.wsBase
+  const wt = zf - c.wsTop
+  const re = zr + c.roofEnd
+  const ge = zr + c.glassEnd
+  g.moveTo(wb + 0.08, c.belt - 0.1)
+  g.lineTo(wb + 0.02, c.belt - 0.02)
+  g.quadraticCurveTo(wt + 0.1, c.roof - 0.03, wt - 0.14, c.roof - 0.04)
+  g.lineTo(re + 0.14, c.roof - 0.06)
+  g.quadraticCurveTo(re - 0.02, c.roof - 0.07, re - 0.08, c.roof - 0.16)
+  g.lineTo(ge, c.beltRear - 0.02)
+  g.lineTo(ge + 0.06, c.beltRear - 0.1)
+  g.lineTo(wb + 0.08, c.belt - 0.1)
+  const glassGeo = extrudeSide(g, W * 0.9, 0.06)
+  // tumblehome: the windows lean in toward the roof
+  const pos = glassGeo.getAttribute('position') as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i)
+    if (y > c.belt) pos.setX(i, pos.getX(i) * (1 - 0.15 * Math.min(1, (y - c.belt) / (c.roof - c.belt))))
+  }
+  const glass = smooth(glassGeo)
+
+  // a painted roof on top of the glass
+  const rf = new THREE.Shape()
+  rf.moveTo(wt - 0.02, c.roof - 0.07)
+  rf.quadraticCurveTo(wt - 0.12, c.roof + 0.01, wt - 0.32, c.roof + 0.01)
+  rf.lineTo(re + 0.2, c.roof - 0.01)
+  rf.quadraticCurveTo(re + 0.06, c.roof - 0.02, re + 0.02, c.roof - 0.09)
+  rf.lineTo(wt - 0.02, c.roof - 0.07)
+  const roof = smooth(extrudeSide(rf, W * 0.79, 0.035))
+
+  // mirrors, in body colour
+  const mirrors = [1, -1].map((x) => smooth(rbox(0.16, 0.11, 0.1, 0.035, x * (W / 2 + 0.05), c.belt + 0.07, wb - 0.12)))
+
+  const { tyre, rim } = wheels([-W / 2 + 0.15, W / 2 - 0.15], [L * c.wheelZ, -L * c.wheelZ], c.wheelR, 0.21)
+  const hy = c.hood - 0.09
+  const ty = c.beltRear - 0.16
+  const head = merge([rbox(0.44, 0.1, 0.2, 0.03, -W / 2 + 0.34, hy, zf - 0.12), rbox(0.44, 0.1, 0.2, 0.03, W / 2 - 0.34, hy, zf - 0.12)])
+  const tail = merge([rbox(0.4, 0.12, 0.14, 0.03, -W / 2 + 0.3, ty, zr + 0.04), rbox(0.4, 0.12, 0.14, 0.03, W / 2 - 0.3, ty, zr + 0.04)])
+  const trim = merge([
+    rbox(W * 0.42, 0.13, 0.12, 0.03, 0, c.nose - 0.06, zf - 0.03), // grille
+    rbox(W * 0.62, 0.1, 0.1, 0.03, 0, sill + 0.1, zf - 0.02), // lower intake
+    rbox(W * 0.84, 0.12, 0.1, 0.03, 0, sill + 0.08, zr + 0.02), // rear diffuser
+    box(0.04, 0.07, L * 0.36, W / 2 - 0.01, sill + 0.03, 0), // sills
+    box(0.04, 0.07, L * 0.36, -W / 2 + 0.01, sill + 0.03, 0),
+  ])
+  const side = (x: number) => merge([box(0.1, 0.07, 0.16, x * (W / 2 - 0.1), hy - 0.01, zf - 0.13), box(0.1, 0.1, 0.12, x * (W / 2 - 0.07), ty, zr + 0.04), box(0.03, 0.04, 0.1, x * (W / 2 + 0.005), c.belt - 0.12, zf - 0.75)])
+  return { paint: mergeGeometries([body, roof, ...mirrors])!, glass, tyre, rim, head, tail, trim, blinkL: side(1), blinkR: side(-1) }
 }
 
 function bus(): Model {
@@ -162,9 +267,9 @@ function cow(lying: boolean): Model {
 let cache: Record<VariantKey, Model> | null = null
 export function vehicleModels(): Record<VariantKey, Model> {
   cache ??= {
-    hatch: car(3.85, 1.73, 0.62, 0.55, 2.0, 0.2, 0.6),
-    sedan: car(4.45, 1.76, 0.6, 0.52, 2.2, 0.18, 0.2),
-    suv: car(4.4, 1.82, 0.78, 0.62, 2.45, 0.26, 0.9),
+    hatch: car(HATCH),
+    sedan: car(SEDAN),
+    suv: car(SUV),
     bus: bus(),
     auto: auto(),
     bike: bike(),

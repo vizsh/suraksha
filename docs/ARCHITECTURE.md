@@ -56,7 +56,9 @@ The scenario does **not** script threat states. It scripts what each sensor repo
 | `BevCanvas` | Ops console | Orthographic, follows the ego car, satellite under lane paint |
 | `DriverCanvas` | Cockpit, in-dash see-through | Night HDRI, headlight spot, bloom on emissive lights |
 
-`three/CityScene.tsx` composes the scene: satellite ground (or Google tiles), textured roads and kerbs, facade-shaded buildings, trees, lamps, procedural vehicles (`realism/vehicles.ts`, instanced per part), animated pedestrians, barricade set, pothole, risk terraces, sensor fans, V2V message arcs, and survey benchmarks for every threat.
+`three/CityScene.tsx` composes the scene: satellite ground (or Google tiles), textured roads and kerbs, facade-shaded buildings, trees, lamps, procedural vehicles (`realism/vehicles.ts`: hatchback, sedan and SUV built from side profiles, plus bus, auto, bike and cattle; instanced per part), animated pedestrians, barricade set, pothole, risk terraces, sensor fans, V2V message arcs, and survey benchmarks for every threat.
+
+The in-dash lane view (`product/LaneView.tsx`) is its own small scene in a `Frame`: a road drawn by one shader (asphalt, lane paint, the advised lane with chevrons, the stopping envelope and hazard zones), the same instanced `Fleet` with a clear-coat paint, walkers, the barricade and hazards, and a camera that follows your car. Labels are plain DOM placed over the canvas from projected positions each frame.
 
 Each canvas renders only while on screen (IntersectionObserver), so several live views can share a page.
 
@@ -70,6 +72,8 @@ Each canvas renders only while on screen (IntersectionObserver), so several live
 
 Events made while the device is offline go to an **outbox** in `localStorage` and are sent when the browser fires `online` or the next poll succeeds; the phone app shows how many are waiting.
 
+**Voice:** `sense/voice.ts` holds the one voice switch, saved in `localStorage` and followed across tabs. Turning it off cancels speech in progress, and a sentence already queued checks the switch as it starts.
+
 **Offline shell:** `public/sw.js` (registered only in production) serves pages network-first with a cached fallback, built code and assets cache-first, and the corridor data stale-while-revalidate. With `public/manifest.webmanifest`, `/app` installs to the home screen.
 
 `api/events.ts` stores an append-only list (last 500, 3-day TTL) and the clock in Upstash Redis via its REST pipeline. Without credentials it returns `configured: false` and the app stays per-browser.
@@ -82,8 +86,9 @@ Events made while the device is offline go to an **outbox** in `localStorage` an
 | `/twin` | `surfaces/Twin.tsx` | Full-screen city twin |
 | `/ops` | `surfaces/Ops.tsx` | City operations console |
 | `/drive` | `surfaces/Drive.tsx` | Cockpit HUD, voice, driver monitoring |
-| `/car` | `surfaces/CarScreen.tsx` | 1920 × 720 in-dash screen |
+| `/car` | `surfaces/CarScreen.tsx` | 1920 × 720 in-dash screen: 3D map, 3D lane view, cluster |
 | `/app` | `surfaces/PhoneApp.tsx` | Driver and citizen phone app |
 | `/director` | `surfaces/Director.tsx` | Demo control |
+| `/dashcam` | `surfaces/Dashcam.tsx` | Dashcam AI on the camera, a video or a photo; in dev, the files in `app/test-videos` (served at `/__test-videos/` by `vite.config.ts`) |
 
-All routes are lazy-loaded; the 3D chunk (~450 kB gzipped) loads only when needed.
+All routes are lazy-loaded; the 3D chunk (~520 kB gzipped) loads only when needed.

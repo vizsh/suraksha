@@ -1,5 +1,18 @@
 # Changelog
 
+## Lane advice your car follows, a 3D lane view, a voice switch that works, test footage (2026-12-11)
+
+- **Your car follows the lane advice.** In some scenarios the windshield said one lane while your car moved to the other, and some lane changes had no advice at all. Every scenario's advice now matches what the car does, and each piece of advice has a kind with its own sign on the windshield: chevrons to move left or right, straight arrows to stay in lane, amber arrows to slow, red bars to stop. A new test checks all five scenarios: every lane change is advised before it starts and in the same direction, nothing moves during "stay", "stop" brings the car to a halt, and "slow" slows it.
+- **The barricade is one solid obstacle.** Its cones, water barriers and frame are placed from one list, so the 3D scene, background traffic and the tests agree on where every piece is. The tests now check your car and the car ahead against each cone (they used to skip cones).
+- **The voice switch works.** One switch for the cockpit, the in-dash screen and every open tab, saved on the device. Off stops the sentence being spoken at once, and anything already queued is dropped.
+- **In-dash lane view in 3D.** The flat drawing is replaced by the road seen from just behind your car: real car models with soft shadows, a clear-coat finish and a cool rim light, the advised lane lit with moving chevrons (still and red to stop, amber to slow), hazards pinned with their distance, the stopping envelope and its stop line on the asphalt, and a camera that eases across with your lane changes. The alert card is now solid with a blur, so the road no longer shows through it.
+- **New car models everywhere:** hatchback, sedan and SUV built from side profiles, with wheel arches, a glasshouse that narrows toward the roof, mirrors, lamps, grille and side indicators.
+- **Test footage for Dashcam AI:** save videos in `app/test-videos` and, when the app runs locally, they are listed under the player and open with one click. The page also lists the recommended videos, what each tests and the name to save it under. Videos are never committed or deployed.
+
+## Ask SuRaksha (2026-12-11)
+
+- **An assistant that only says what it knows.** A question box on every screen (bottom right, or `Ctrl/Cmd + K`, "Ask") answers questions about SuRaksha Mesh from a fixed list of checked answers; nothing is generated. Questions in other words reach an answer only when the match is strong; otherwise it says "I don't know the answer to that" and links to the list of questions it can answer. Tests check every listed question, about 70 rephrasings, and more than 40 off-topic questions that must never be answered. See [docs/ASSISTANT.md](docs/ASSISTANT.md).
+
 ## Indicators, slow zones, moment links and dash settings (2026-12-08)
 
 - **Cars signal:** every vehicle has amber indicators that blink from 1.6 s before a lane change until it is done (your car and the car ahead too); stalled and crashed cars flash amber hazard lights instead of red. The in-dash lane view shows the same lights.

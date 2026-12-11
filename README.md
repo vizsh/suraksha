@@ -12,7 +12,7 @@ A virtual V2X network that turns the cars and phones already on Indian roads int
 ![three.js](https://img.shields.io/badge/three.js-r187-1c2226?style=flat-square&logo=threedotjs&logoColor=e7e3d9)
 ![TypeScript](https://img.shields.io/badge/TypeScript-7-1c2226?style=flat-square&logo=typescript&logoColor=e7e3d9)
 ![Vite](https://img.shields.io/badge/Vite-8-1c2226?style=flat-square&logo=vite&logoColor=e7e3d9)
-![Tests](https://img.shields.io/badge/tests-102_passing-1f6fb2?style=flat-square)
+![Tests](https://img.shields.io/badge/tests-113_passing-1f6fb2?style=flat-square)
 ![Deploy](https://img.shields.io/badge/deploy-Vercel-1c2226?style=flat-square&logo=vercel&logoColor=e7e3d9)
 
 **Maruti Suzuki Innovation × IIT Bombay E-Summit Ideathon 2026** · AI, IoT and Intelligent Urban Mobility
@@ -60,8 +60,9 @@ Everything below runs in the prototype today. Routes are in brackets; press `Ctr
 | **Road Ahead** (`/drive`, `/car`, `/app`) | Only what is on your route, in or next to your lane, within the next minute, ranked critical, advisory or info by stopping distance, and longer in rain |
 | **Confidence-aware alerts** | Confirmed hazards are named ("Unmarked barricade, lane 1, 54 m"); single reports are said as "possible"; predicted risks name their history |
 | **See-through view** | When the car ahead sees what you cannot, its view appears in your windshield display |
-| **Lane guidance** | "Bus stopped in lane 1 ahead. Move to lane 2" before the last second |
-| **Voice and directional chimes** | Spoken alerts in the cockpit and on the in-dash screen; the chime comes from the side of the road the threat is on |
+| **Lane guidance** | "Bus stopped in lane 1 ahead. Move to lane 2" before the last second, with its sign on the windshield and the lane lit on the in-dash screen: move left or right, stay in lane, slow, or stop. Your car does what the advice says, and a test checks it in every scenario |
+| **Voice and directional chimes** | Spoken alerts in the cockpit and on the in-dash screen; the chime comes from the side of the road the threat is on. One voice switch for every screen (V on the dash); off stops the sentence being spoken at once |
+| **3D lane view** (`/car`) | The road ahead in 3D from just behind your car: every car, person, animal and hazard in its real lane at its real distance, the advised lane lit with moving chevrons (still to stop or slow), each hazard pinned with its distance, and the stopping envelope on the asphalt |
 | **Why this warning?** (`/car`) | Tap an alert for its evidence: every source, confidence, distance and seconds away, and why it is critical. Answer **Still there** or **Not there**, and the engine takes it as evidence |
 | **One-tap reports from the dash** (`/car`) | Pothole, water, debris or stalled car, sent from your car's position and lane; follow it from noticed to confirmed |
 | **Stopping-distance envelope** (`/car`) | The lane view draws where you could stop (wet, night) and where a warning turns critical, red when a hazard is inside |
@@ -76,7 +77,7 @@ Everything below runs in the prototype today. Routes are in brackets; press `Ctr
 
 | Feature | What it does |
 |---|---|
-| **Dashcam AI** (`/dashcam`) | The phone camera, or a dashcam video, detects people, animals, potholes, barricades and water on device; only the result is shared |
+| **Dashcam AI** (`/dashcam`) | The phone camera, or a dashcam video, detects people, animals, potholes, barricades and water on device; only the result is shared. Run locally, every video saved in `app/test-videos` opens with one click ([TEST_VIDEOS](docs/TEST_VIDEOS.md)) |
 | **Phone as a road sensor** (`/app`) | Accelerometer jolts become pothole reports, matched to the right lane |
 | **Photo reports** | Report a pothole, barricade, broken footpath, open manhole or waterlogging in three taps, then follow its status from "noticed" to "repaired" |
 | **Street Guardian points** | 20 points per report, 50 more when the network confirms it |
@@ -110,6 +111,7 @@ Everything below runs in the prototype today. Routes are in brackets; press `Ctr
 | **Fusion Lab** | Add evidence and watch the real engine decide, with an autoplay for the pitch |
 | **One car vs the network** | Drag a divider between what your car sees and what the network knows |
 | **Director** (`/director`) | Scenario clock, story beats, QR code for the jury's phones |
+| **Ask SuRaksha** | A question box on every screen (bottom right, or `Ctrl/Cmd + K`, "Ask") that answers only from a list of checked answers, and says when it does not know instead of guessing ([ASSISTANT](docs/ASSISTANT.md)) |
 | **Moment links** | `?scenario=jvlr-night&t=22.5&pause=1` opens any surface at that second; copy one from the command palette or the dash settings |
 
 ---
@@ -166,7 +168,7 @@ One shared world, eight live surfaces. Every device follows the same scenario se
 </tr>
 <tr>
 <td><img src="docs/images/cockpit.jpg" alt="Cockpit HUD on a night drive with a confirmed barricade alert" /><br/><b>Cockpit</b> <code>/drive</code> · windshield HUD, voice alerts, a driver monitor that tracks head and eyes</td>
-<td><img src="docs/images/dash.jpg" alt="1920 by 720 in-dash screen: 3D navigation with the route glowing ahead, a driver-assist lane view with the bus and the pedestrian, and the speed cluster" /><br/><b>In-dash screen</b> <code>/car</code> · 3D navigation, a lane view with every car and hazard in its lane, the cluster</td>
+<td><img src="docs/images/dash.jpg" alt="1920 by 720 in-dash screen: 3D navigation with the route glowing ahead, a 3D lane view with the stopped bus ahead and lane 2 lit as the advised lane, and the speed cluster" /><br/><b>In-dash screen</b> <code>/car</code> · 3D navigation, a 3D lane view with every car and hazard in its lane, the cluster</td>
 </tr>
 <tr>
 <td><img src="docs/images/story-driver.jpg" alt="Landing story final chapter from behind the driver" /><br/><b>Driver chapter</b> · "Your car hears it before the bus clears"</td>
@@ -276,7 +278,7 @@ sequenceDiagram
 
 ## The Threat Intelligence Engine
 
-Every input is an observation: kind, place, time, source, confidence. The engine is pure TypeScript in [`app/src/engine`](app/src/engine) with 22 unit tests; scenarios, traffic, the clock, dash settings, the detection gate and gaze maths add 80 more.
+Every input is an observation: kind, place, time, source, confidence. The engine is pure TypeScript in [`app/src/engine`](app/src/engine) with 22 unit tests; scenarios (including that your car does what the lane advice says), traffic, the clock, dash settings, the detection gate, gaze maths and the assistant add 91 more.
 
 **Evidence from one source** decays with a half-life that depends on the hazard (seconds for a pedestrian, weeks for a pothole):
 
@@ -331,7 +333,7 @@ stateDiagram-v2
 cd app
 npm install
 npm run dev          # http://localhost:5173 (5174 with the bundled launch config)
-npm test             # engine unit tests
+npm test             # unit tests: engine, scenarios, traffic, assistant
 npm run build        # production build
 npm run data         # refresh OSM data for the corridor
 node scripts/fetch-assets.mjs   # re-download HDRIs, textures and the walking figure
@@ -357,13 +359,15 @@ app/
   scripts/                 fetch-osm, fetch-assets, copy runtime decoders
   public/data/             corridor.json (OSM, local metres)
   public/assets/           HDRIs, PBR textures, walking figure (see CREDITS.txt)
+  test-videos/             your own footage for Dashcam AI (not committed, see its README)
   src/engine/              fusion, implicit obstacles, driver relevance, tests
   src/world/               corridor geometry, scenario, shared clock, live store
   src/three/               scene, shaders, canvases, realism/ (vehicles, street, ground, walkers)
-  src/product/             console, HUD, in-dash, phone screens, Fusion Lab
-  src/surfaces/            /twin /ops /drive /car /app /director
+  src/product/             console, HUD, in-dash (3D lane view in LaneView.tsx), phone screens, Fusion Lab
+  src/surfaces/            /twin /ops /drive /car /app /director /dashcam
+  src/assistant/           Ask SuRaksha: checked answers, matching, tests
   src/pages/               Landing (/), showcase sections
-  src/sense/               fatigue, motion, location, weather
+  src/sense/               fatigue, gaze, dashcam detection, voice, motion, location, weather, test footage
   src/sync/                events store, BroadcastChannel and cross-device sync
 docs/                      architecture, engine, design, data, demo, roadmap, plan
 ```
@@ -382,7 +386,8 @@ docs/                      architecture, engine, design, data, demo, roadmap, pl
 | [NEXT_FUNCTIONALITY](docs/NEXT_FUNCTIONALITY.md) | Prototype plan: common-sense realism, real interactions, the in-dash screen |
 | [LIVE_DRIVE](docs/LIVE_DRIVE.md) | Planned: running it in a real car (phone, OBD-II, head unit) |
 | [SCENARIOS](docs/SCENARIOS.md) | The five scenarios, what each tests, and ideas for more |
-| [TEST_VIDEOS](docs/TEST_VIDEOS.md) | Real dashcam footage to test Dashcam AI with, by hazard |
+| [TEST_VIDEOS](docs/TEST_VIDEOS.md) | Real dashcam footage to test Dashcam AI with, by hazard, and where to save it (`app/test-videos`) |
+| [ASSISTANT](docs/ASSISTANT.md) | Ask SuRaksha: how a question is matched to a checked answer, and when it says it does not know |
 | [REALISM_AND_FEATURES](docs/REALISM_AND_FEATURES.md) | Planned: making the 3D read as real Powai, and twelve features ranked for Mumbai roads |
 | [PLAN](docs/PLAN.md) | The original ideation and build plan |
 | [AGENTS](AGENTS.md) | Context for AI coding agents working in this repo |

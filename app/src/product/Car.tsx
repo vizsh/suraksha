@@ -26,9 +26,10 @@ export function Hud({ world }: { world: World }) {
   return (
     <div className="relative overflow-hidden bg-night" style={{ width: HUD_W, height: HUD_H }}>
       <DriverCanvas world={world} className="absolute inset-0" />
-      {/* lane guidance drawn on the road plane toward lane 2 */}
+      {/* guidance drawn on the road plane: chevrons only for a real lane change, straight arrows to
+          keep the lane, a stop line to stop, and down-arrows to slow down */}
       <svg className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] w-full" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden>
-        <motion.g animate={{ opacity: changing ? 1 : 0 }} transition={{ duration: 0.4 }} style={{ transformOrigin: '500px 200px', transform: advice?.toward === 'left' ? 'scaleX(-1)' : undefined }}>
+        <motion.g animate={{ opacity: advice && (advice.toward === 'left' || advice.toward === 'right') ? 1 : 0 }} transition={{ duration: 0.4 }} style={{ transformOrigin: '500px 200px', transform: advice?.toward === 'left' ? 'scaleX(-1)' : undefined }}>
           {[0, 1, 2].map((i) => (
             <path
               key={i}
@@ -39,6 +40,20 @@ export function Hud({ world }: { world: World }) {
               strokeLinejoin="round"
               opacity={1 - i * 0.22}
             />
+          ))}
+        </motion.g>
+        <motion.g animate={{ opacity: advice?.toward === 'stay' ? 1 : 0 }} transition={{ duration: 0.4 }}>
+          {[0, 1, 2].map((i) => (
+            <path key={i} d={`M${470 + i * 8} ${340 - i * 85} l${30 - i * 8} ${-34 + i * 6} l${30 - i * 8} ${34 - i * 6}`} fill="none" stroke="#7fb6e6" strokeWidth={10 - i * 2.5} strokeLinejoin="round" strokeLinecap="round" opacity={1 - i * 0.25} />
+          ))}
+        </motion.g>
+        <motion.g animate={{ opacity: advice?.toward === 'stop' ? 1 : 0 }} transition={{ duration: 0.4 }}>
+          <path d="M360 250 L640 250" stroke="#e0401f" strokeWidth={16} strokeLinecap="round" />
+          <path d="M340 278 L660 278" stroke="#e0401f" strokeWidth={6} strokeLinecap="round" opacity={0.55} />
+        </motion.g>
+        <motion.g animate={{ opacity: advice?.toward === 'slow' ? 1 : 0 }} transition={{ duration: 0.4 }}>
+          {[0, 1, 2].map((i) => (
+            <path key={i} d={`M${470 + i * 8} ${150 + i * 80} l${30 - i * 8} ${34 - i * 6} l${30 - i * 8} ${-34 + i * 6}`} fill="none" stroke="#d19a1c" strokeWidth={6 + i * 2.5} strokeLinejoin="round" strokeLinecap="round" opacity={0.5 + i * 0.25} />
           ))}
         </motion.g>
       </svg>
@@ -52,7 +67,7 @@ export function Hud({ world }: { world: World }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             className="absolute left-1/2 top-[24%] -translate-x-1/2 whitespace-nowrap rounded-full bg-[#0d1113]/85 px-5 py-2.5 text-[20px] text-clay"
-            style={{ boxShadow: 'inset 0 0 0 1.5px #1f6fb2' }}
+            style={{ boxShadow: `inset 0 0 0 1.5px ${advice?.toward === 'stop' ? '#e0401f' : advice?.toward === 'slow' ? '#d19a1c' : '#1f6fb2'}` }}
           >
             {advice?.text}
           </motion.div>

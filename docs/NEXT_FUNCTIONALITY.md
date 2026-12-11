@@ -83,8 +83,9 @@ The dash is the surface a carmaker would actually ship, so it should feel like a
 
 1. Traffic common sense and the six dash features above (done).
 2. Indicators, loop fade, slowing for breakers and water; route strip, settings with Hindi voice, phone pairing, shortcuts, moment links (done, pass 2 below).
-3. Take the wheel.
-4. Twin inspector and the multiplayer demo.
+3. Lane advice your car follows, the 3D lane view, the voice switch, test footage for Dashcam AI (done, pass 3 below).
+4. Take the wheel.
+5. Twin inspector and the multiplayer demo.
 
 ## 6. Visual and interactivity, pass 2
 
@@ -117,3 +118,16 @@ The dash is the surface a carmaker would actually ship, so it should feel like a
 | **Rain on the dash glass** | Drops and wiper streaks over the in-dash map in the monsoon scenario | 2 h |
 | **HUD mode** | A minimal, high-contrast layout for a windshield projection | 3 h |
 | **Parked mode** | When stopped, the dash opens into a map of everything nearby, with history | 4 h |
+
+## 7. Pass 3: the advice is followed, the lane view in 3D
+
+### Built (2026-12-11)
+
+| What | Where | Detail |
+|---|---|---|
+| **Advice your car follows** | Cockpit, in-dash screen, scenarios | Advice has a kind (left, right, stay, slow, stop) and its own windshield sign; every scenario's advice was rewritten to match the car. A test fails if a lane change is not advised first in the same direction, if the car moves during "stay", or if "stop" and "slow" do not stop or slow it |
+| **Barricade footprint** | Scene, traffic, tests | One list places the cones, water barriers and frame; traffic avoids all of it, and the tests check every piece |
+| **Voice switch** | Every screen | Shared and saved on the device; off cancels speech mid-sentence and drops anything queued |
+| **3D lane view** | In-dash screen | Shader road with the advised lane, chevrons, stopping envelope and hazard zones; clear-coat car models with soft shadows; pinned hazards with distance |
+| **Car models** | Every 3D view | Hatchback, sedan and SUV from side profiles, with arches, glasshouse, mirrors, lamps and side indicators |
+| **Test footage** | Dashcam AI | Files in `app/test-videos` listed under the player when run locally, one click to open; recommended videos with what each tests |

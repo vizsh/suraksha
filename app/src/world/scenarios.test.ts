@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { buildWorld, sampleAgents, trafficConflicts } from './scenario'
+import { buildWorld, egoSpeed, sampleAgents, trafficConflicts } from './scenario'
 import { SCENARIOS } from './scenarios'
 import { fuse } from '../engine/fusion'
 import { implicitObstacles } from '../engine/implicit'
@@ -20,13 +20,13 @@ describe.each(SCENARIOS.map((s) => [s.id] as const))('scenario %s', (id) => {
     const report: string[] = []
     let worst = { d: Infinity, what: '', t: 0 }
     // footprints: length along the road, width across it
-    const SIZE: Record<string, [number, number]> = { car: [4.4, 1.8], bus: [11.6, 2.55], ped: [0.6, 0.6], cow: [2.1, 0.9], bike: [2.0, 0.8] }
+    const SIZE: Record<string, [number, number]> = { car: [4.4, 1.8], bus: [11.6, 2.55], ped: [0.6, 0.6], cow: [2.1, 0.9], bike: [2.0, 0.8], cone: [2.2, 1.2] }
     for (let t = 0; t < 48; t += 0.1) {
       const agents = sampleAgents(world, t)
       const ego = agents.find((a) => a.id === 'ego')!
       const pe = world.path.project(ego.x, ego.z)
       for (const a of agents) {
-        if (a.id === 'ego' || a.role === 'ambient' || a.kind === 'cone') continue
+        if (a.id === 'ego' || a.role === 'ambient') continue
         const pa = world.path.project(a.x, a.z)
         const [l, w] = SIZE[a.kind] ?? SIZE.car
         // a cow crossing the road is long across it, not along it
@@ -76,13 +76,13 @@ describe.each(SCENARIOS.map((s) => [s.id] as const))('scenario %s', (id) => {
   })
 
   it('the car ahead never drives through anything on the road', () => {
-    const SIZE: Record<string, [number, number]> = { car: [4.4, 1.8], bus: [11.6, 2.55], ped: [0.6, 0.6], cow: [2.1, 0.9], bike: [2.0, 0.8] }
+    const SIZE: Record<string, [number, number]> = { car: [4.4, 1.8], bus: [11.6, 2.55], ped: [0.6, 0.6], cow: [2.1, 0.9], bike: [2.0, 0.8], cone: [2.2, 1.2] }
     for (let t = 0; t < 48; t += 0.1) {
       const agents = sampleAgents(world, t)
       const sc = agents.find((a) => a.id === 'scout')!
       const ps = world.path.project(sc.x, sc.z)
       for (const a of agents) {
-        if (a.id === 'scout' || a.id === 'ego' || a.role === 'ambient' || a.kind === 'cone') continue
+        if (a.id === 'scout' || a.id === 'ego' || a.role === 'ambient') continue
         const pa = world.path.project(a.x, a.z)
         const [l, w] = SIZE[a.kind] ?? SIZE.car
         const along = Math.abs(pa.s - ps.s) - (l + 4.4) / 2
@@ -103,5 +103,49 @@ describe.each(SCENARIOS.map((s) => [s.id] as const))('scenario %s', (id) => {
         if (d > 0.02 && d < 0.5) turned = true
       }
     expect(turned || id === 'asm-monsoon').toBe(true)
+  })
+
+  it('your car follows the advice on the windshield, and is advised before every lane change', () => {
+    const advice = world.scenario.advice
+    const lane = world.egoLane
+    // lane changes: stretches where the lane offset keeps moving, from where it starts to where it settles
+    const moves: { t0: number; t1: number; dir: 'left' | 'right' }[] = []
+    let start: number | null = null
+    let from = lane(0)
+    for (let t = 0.1; t < 48; t += 0.1) {
+      const moving = Math.abs(lane(t) - lane(t - 0.1)) > 1e-3
+      if (moving && start === null) {
+        start = t - 0.1
+        from = lane(start)
+      }
+      if (!moving && start !== null) {
+        if (Math.abs(lane(t) - from) > 1.5) moves.push({ t0: start, t1: t, dir: lane(t) > from ? 'right' : 'left' })
+        start = null
+      }
+    }
+    for (const m of moves) {
+      const told = advice.find((a) => a.toward === m.dir && a.t0 <= m.t0 && a.t1 > m.t0)
+      expect(told, `${id}: lane change ${m.dir} at ${m.t0.toFixed(1)} s has no ${m.dir} advice on the windshield`).toBeTruthy()
+    }
+    for (const a of advice) {
+      if (a.toward === 'left' || a.toward === 'right') {
+        const done = moves.find((m) => m.dir === a.toward && m.t0 >= a.t0 - 0.05 && m.t0 < a.t1)
+        expect(done, `${id}: "${a.text}" says ${a.toward}, but your car does not change lane that way`).toBeTruthy()
+      }
+      if (a.toward === 'stay') {
+        expect(moves.some((m) => m.t0 < a.t1 && m.t1 > a.t0), `${id}: "${a.text}" says keep the lane, but your car changes lane`).toBe(false)
+      }
+      if (a.toward === 'stop') {
+        let slowest = Infinity
+        for (let t = a.t0; t < a.t1; t += 0.1) slowest = Math.min(slowest, egoSpeed(world, t))
+        expect(slowest, `${id}: "${a.text}" says stop`).toBeLessThan(0.6)
+      }
+      if (a.toward === 'slow') {
+        const v0 = egoSpeed(world, a.t0)
+        let slowest = Infinity
+        for (let t = a.t0; t < a.t1 + 2; t += 0.1) slowest = Math.min(slowest, egoSpeed(world, t))
+        expect(slowest, `${id}: "${a.text}" says slow down`).toBeLessThan(v0 * 0.7)
+      }
+    }
   })
 })

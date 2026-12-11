@@ -9,7 +9,7 @@ import { useSim, threatForObservation, ago, type FeedView, type ThreatView } fro
 import { useEvents } from '../sync/events'
 import { currentScenario, engineNow, loopStart, momentLink, simTime } from '../world/clock'
 import { EGO_PLATE, egoAbsS, egoSpeed, type World } from '../world/scenario'
-import { chime, speak } from '../sense/fatigue'
+import { ding, say, useVoice } from '../sense/voice'
 import { STATE, StateGlyph, alertCopy, topAlert } from './bits'
 import type { HazardKind } from '../engine/types'
 import { hasHindiVoice, hindiAlert, shownFeed, useDashPrefs } from './dashPrefs'
@@ -36,19 +36,18 @@ export function useDashVoice(world: World, on: boolean) {
     spoken.current.add(key)
     const c = alertCopy(top)
     const pan = (top.threat.offset - world.egoLane(useSim.getState().t)) / 6
-    chime(top.tier === 'critical', top.threat.kind === 'pedestrian' ? -0.8 : pan)
-    if (lang === 'hi' && hasHindiVoice()) speak(hindiAlert(top), 'hi')
-    else speak(`${c.title}. ${c.detail.replace(' m', ' metres')}.`)
+    ding(top.tier === 'critical', top.threat.kind === 'pedestrian' ? -0.8 : pan)
+    if (lang === 'hi' && hasHindiVoice()) say(hindiAlert(top), 'hi')
+    else say(`${c.title}. ${c.detail.replace(' m', ' metres')}.`)
   }, [feed, on, world, alerts, lang])
 }
 
-export function VoiceToggle({ on, set }: { on: boolean; set: (v: boolean) => void }) {
+export function VoiceToggle() {
+  const on = useVoice((v) => v.on)
+  const toggle = useVoice((v) => v.toggle)
   return (
     <button
-      onClick={() => {
-        set(!on)
-        if (!on) chime(false)
-      }}
+      onClick={toggle}
       aria-pressed={on}
       aria-label={on ? 'Voice alerts on' : 'Voice alerts off'}
       className="flex items-center gap-2.5 rounded-full bg-white/[0.06] px-4 py-1.5 text-[18px] text-white/80 hover:bg-white/[0.1]"
@@ -97,7 +96,7 @@ export function useDashReport(world: World) {
       const p = world.path.at(egoAbsS(world, t) + 18, world.egoLane(t))
       const o = driverObservation(kind, [p.x, p.z], 1, `In-dash one-tap report: ${label.toLowerCase()}`)
       add(o)
-      chime(false)
+      ding(false)
       return { id: o.id, label }
     },
     [add, world],
@@ -184,7 +183,7 @@ export function EvidenceSheet({ id, world, onClose }: { id: string; world: World
   const answer = (polarity: 1 | -1) => {
     if (th.kind === 'risk-zone') return
     add(driverObservation(th.kind, th.pos, polarity, polarity === 1 ? 'In-dash: confirmed it is still there' : 'In-dash: passed the spot, nothing there'))
-    chime(false)
+    ding(false)
     setAnswered(polarity)
   }
   const speed = egoSpeed(world, simTime())

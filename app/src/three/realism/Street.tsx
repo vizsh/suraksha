@@ -3,6 +3,7 @@
 import { useMemo } from 'react'
 import { useTexture } from '@react-three/drei'
 import * as THREE from 'three'
+import { barricadeItems } from '../../world/scenario'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { World } from '../../world/scenario'
 import { onAnyRoad, roadsidePoints } from '../geometry'
@@ -213,19 +214,12 @@ function stripes() {
 export function BarricadeSet({ world, night }: { world: World; night: boolean }) {
   const metal = useSurface('metal')
   const items = useMemo(() => {
-    const out: { kind: 'water' | 'frame' | 'cone'; x: number; z: number; h: number }[] = []
-    const base = world.sStart + (world.marks.barricade ?? 0)
-    // water-filled barriers closing lane 1 on a diagonal, a metal frame barricade, cones leading in
-    for (let i = 0; i < 4; i++) {
-      const p = world.path.at(base - 1 + i * 2.1, -5.4 + i * 0.75)
-      out.push({ kind: 'water', x: p.x, z: p.z, h: p.heading })
-    }
-    const f = world.path.at(base + 7, -4.2)
-    out.push({ kind: 'frame', x: f.x, z: f.z, h: f.heading })
-    for (let i = 0; i < 5; i++) {
-      const p = world.path.at(base - 16 + i * 3.2, -5.6 + i * 0.5)
-      out.push({ kind: 'cone', x: p.x, z: p.z, h: p.heading })
-    }
+    const base = world.marks.barricade ?? 0
+    // the same layout traffic avoids and the tests check (world/scenario.ts)
+    const out = barricadeItems(base).map((b) => {
+      const p = world.path.at(world.sStart + b.s, b.o)
+      return { kind: b.kind, x: p.x, z: p.z, h: p.heading }
+    })
     return out
   }, [world])
   const glow = night ? 0.5 : 0

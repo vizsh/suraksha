@@ -12,6 +12,7 @@ import { placeReport, watchLocation } from '../sense/location'
 import { classifySurface, detectObjects, loadObjects, loadSurface, useDetector } from '../sense/detector'
 import { createGate, OBJECT_KIND, SURFACE_KIND, type ObjectLabel, type SurfaceLabel } from '../sense/gate'
 import { STATE, StateGlyph } from '../product/bits'
+import { TestFootage } from './TestFootage'
 import type { HazardKind } from '../engine/types'
 
 const COLOR: Record<string, string> = { person: '#e0401f', cow: '#d19a1c', dog: '#d19a1c', horse: '#d19a1c', sheep: '#d19a1c' }
@@ -43,6 +44,8 @@ export default function Dashcam() {
   const stream = useRef<MediaStream | null>(null)
   // where in a video file each report came from, for the timeline markers
   const [marks, setMarks] = useState<{ t: number; kind: HazardKind }[]>([])
+  // the name of the file playing, to mark it in the test footage list
+  const [current, setCurrent] = useState<string | null>(null)
   const isVideoFile = source === 'file' && !image.current
 
   useEffect(() => {
@@ -221,7 +224,7 @@ export default function Dashcam() {
     }
   }, [det.dets])
 
-  const useCamera = async () => {
+  const startCamera = async () => {
     setError(null)
     try {
       stream.current?.getTracks().forEach((t) => t.stop())
@@ -231,15 +234,17 @@ export default function Dashcam() {
       video.current!.srcObject = s
       await video.current!.play()
       setSource('camera')
+      setCurrent(null)
     } catch (e) {
       setError(e instanceof Error && e.name === 'NotAllowedError' ? 'Camera permission was declined.' : 'No camera available here. Open a video or photo instead.')
     }
   }
-  const useFile = (f: File) => {
+  /** A video or photo from a URL: a file picked on this device, or one from app/test-videos. */
+  const openSource = (url: string, isImage: boolean, name: string) => {
     setError(null)
     stream.current?.getTracks().forEach((t) => t.stop())
-    const url = URL.createObjectURL(f)
-    if (f.type.startsWith('image/')) {
+    setCurrent(name)
+    if (isImage) {
       const img = new Image()
       img.onload = () => {
         image.current = img
@@ -259,6 +264,7 @@ export default function Dashcam() {
       setSource('file')
     }
   }
+  const openFile = (f: File) => openSource(URL.createObjectURL(f), f.type.startsWith('image/'), f.name)
 
   const mine = obs.filter((o) => o.sourceId === deviceId && o.id.startsWith('dash-')).slice(-5).reverse()
 
@@ -281,14 +287,14 @@ export default function Dashcam() {
                   </div>
                   <p className="mt-2 text-[14px] text-clay/70">Mount it on the dashboard and point it at the road, or open a dashcam video or photo. Detection runs here; only the result is shared.</p>
                   <div className="mt-5 flex flex-wrap justify-center gap-2">
-                    <button onClick={useCamera} className="flex items-center gap-2 bg-clay px-4 py-2.5 text-[14px] font-medium text-ink hover:bg-white">
+                    <button onClick={startCamera} className="flex items-center gap-2 bg-clay px-4 py-2.5 text-[14px] font-medium text-ink hover:bg-white">
                       <CameraIcon size={16} />
                       Use the camera
                     </button>
                     <label className="flex cursor-pointer items-center gap-2 px-4 py-2.5 text-[14px] hover:bg-white/10" style={{ boxShadow: 'inset 0 0 0 1px rgba(231,227,217,0.3)' }}>
                       <FilmStripIcon size={16} />
                       Open a video or photo
-                      <input type="file" accept="video/*,image/*" className="sr-only" onChange={(e) => e.target.files?.[0] && useFile(e.target.files[0])} />
+                      <input type="file" accept="video/*,image/*" className="sr-only" onChange={(e) => e.target.files?.[0] && openFile(e.target.files[0])} />
                     </label>
                   </div>
                   {error && <p className="mt-3 text-[13px] text-potential">{error}</p>}
@@ -317,18 +323,19 @@ export default function Dashcam() {
           {isVideoFile && <Transport video={video} marks={marks} />}
           {source !== 'none' && (
             <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
-              <button onClick={useCamera} className="flex items-center gap-1.5 px-3 py-1.5 hover:bg-white/10" style={{ boxShadow: 'inset 0 0 0 1px rgba(231,227,217,0.25)' }}>
+              <button onClick={startCamera} className="flex items-center gap-1.5 px-3 py-1.5 hover:bg-white/10" style={{ boxShadow: 'inset 0 0 0 1px rgba(231,227,217,0.25)' }}>
                 <CameraIcon size={14} />
                 Camera
               </button>
               <label className="flex cursor-pointer items-center gap-1.5 px-3 py-1.5 hover:bg-white/10" style={{ boxShadow: 'inset 0 0 0 1px rgba(231,227,217,0.25)' }}>
                 <FilmStripIcon size={14} />
                 Another file
-                <input type="file" accept="video/*,image/*" className="sr-only" onChange={(e) => e.target.files?.[0] && useFile(e.target.files[0])} />
+                <input type="file" accept="video/*,image/*" className="sr-only" onChange={(e) => e.target.files?.[0] && openFile(e.target.files[0])} />
               </label>
               <span className="text-clay/50">The dashed zone is the road ahead; only objects inside it are reported.</span>
             </div>
           )}
+          <TestFootage current={current} onOpen={openSource} />
         </section>
 
         <aside className="space-y-5">

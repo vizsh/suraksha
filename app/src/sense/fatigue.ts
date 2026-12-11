@@ -239,10 +239,13 @@ export function chime(urgent: boolean, pan = 0) {
   }
 }
 
-export function speak(text: string, lang: 'en' | 'hi' = 'en') {
+/** `still`: checked when speech actually starts, so a sentence queued just before the voice was
+ * switched off never plays. */
+export function speak(text: string, lang: 'en' | 'hi' = 'en', still?: () => boolean) {
   if (typeof speechSynthesis === 'undefined') return
   speechSynthesis.cancel()
   const u = new SpeechSynthesisUtterance(text)
+  if (still) u.onstart = () => !still() && speechSynthesis.cancel()
   const voices = speechSynthesis.getVoices()
   const voice =
     lang === 'hi'

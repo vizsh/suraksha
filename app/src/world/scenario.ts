@@ -91,6 +91,17 @@ export function crossingOffset(c: Crossing, t: number) {
   return c.from + (c.to - c.from) * ramp(t, c.t0, c.t1)
 }
 
+/** The overnight barricade set, in route metres from the start and lateral offsets: cones leading in,
+ * water-filled barriers closing lane 1 on a diagonal, and a striped frame. One layout for drawing it,
+ * for traffic to avoid it, and for the tests. */
+export function barricadeItems(barricade: number): { kind: 'cone' | 'water' | 'frame'; s: number; o: number }[] {
+  const out: { kind: 'cone' | 'water' | 'frame'; s: number; o: number }[] = []
+  for (let i = 0; i < 5; i++) out.push({ kind: 'cone', s: barricade - 16 + i * 3.2, o: -5.6 + i * 0.5 })
+  for (let i = 0; i < 4; i++) out.push({ kind: 'water', s: barricade - 1 + i * 2.1, o: -5.4 + i * 0.75 })
+  out.push({ kind: 'frame', s: barricade + 7, o: -4.2 })
+  return out
+}
+
 /** Everything standing or moving on the road that traffic must not drive through, as obstacles. */
 function roadObstacles(sc: ScenarioDef, sStart: number, L: number, mirror: boolean): Obstacle[] {
   const m = sc.marks
@@ -99,8 +110,15 @@ function roadObstacles(sc: ScenarioDef, sStart: number, L: number, mirror: boole
     out.push({ on: 0, mode, at: (t) => (t < until ? { s: sStart + s, o, hl, hw, v: 0 } : null) })
   if (m.bus) fixed(m.bus.s, m.bus.off, 5.8, 1.28)
   m.stalled?.forEach((st) => fixed(st.s, st.off, 2.3, 1.0, st.until ?? Infinity))
-  // six cones from 4 m before the barricade mark, stepping in from the kerb
-  if (m.barricade !== undefined) fixed(m.barricade + 1.5, -3.9, 6, 1.7)
+  // the barricade set: one box round all of it, so cars change lane before the first cone
+  if (m.barricade !== undefined) {
+    const items = barricadeItems(m.barricade)
+    const s0 = Math.min(...items.map((i) => i.s)) - 1
+    const s1 = Math.max(...items.map((i) => i.s)) + 1.2
+    const o0 = Math.min(...items.map((i) => i.o)) - 0.6
+    const o1 = Math.max(...items.map((i) => i.o)) + 1.05 // the frame and barriers stand at an angle
+    fixed((s0 + s1) / 2, (o0 + o1) / 2, (s1 - s0) / 2, (o1 - o0) / 2)
+  }
   if (m.manhole) fixed(m.manhole.s, m.manhole.off, 0.9, 0.8)
   m.cattle?.forEach((c) => {
     const moving = c.off1 !== c.off0
@@ -376,7 +394,7 @@ export function sampleAgents(w: World, t: number): Agent[] {
   marks.crossings.forEach((c, i) => {
     if (t > c.t0 - 2 && t < c.t1 + 3) put(i ? `ped${i}` : 'ped', 'ped', sStart + c.s, crossingOffset(c, t), false, { height: c.height, shirt: c.shirt })
   })
-  if (marks.barricade !== undefined) for (let i = 0; i < 6; i++) put(`cone${i}`, 'cone', sStart + marks.barricade - 4 + i * 2.2, -5.4 + i * 0.6, false)
+  if (marks.barricade !== undefined) barricadeItems(marks.barricade).forEach((b, i) => put(`cone${i}`, 'cone', sStart + b.s, b.o, false))
   // stopped cars with their hazard lights flashing (amber, both sides)
   marks.stalled?.forEach((st, i) => (st.until ?? Infinity) > t && put(`stalled${i}`, 'car', sStart + st.s, st.off, false, { role: 'stalled', blink: lit ? 2 : undefined, paint: st.paint }, path, i % 2 ? 0.08 : -0.12))
   marks.cattle?.forEach((c, i) => {

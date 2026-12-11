@@ -28,3 +28,7 @@ public/mediapipe
 .vercel
 .env*.local
 public/draco
+
+# test footage for the Dashcam AI page: kept on your machine, never committed
+test-videos/*
+!test-videos/README.md

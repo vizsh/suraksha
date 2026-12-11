@@ -32,7 +32,7 @@ function useOnScreen<T extends HTMLElement>() {
   return [ref, on, seen] as const
 }
 
-function Frame({ children, className, dpr = [1, 1.75], post = true }: { children: ReactNode; className?: string; dpr?: [number, number]; post?: boolean }) {
+export function Frame({ children, className, dpr = [1, 1.75], post = true }: { children: ReactNode; className?: string; dpr?: [number, number]; post?: boolean }) {
   const [ref, on, seen] = useOnScreen<HTMLDivElement>()
   // Start with a modest pixel ratio and let the performance monitor raise or lower it.
   const [ratio, setRatio] = useState(Math.min(dpr[1], 1.25))
@@ -171,7 +171,7 @@ function passScene(composer: unknown, main: THREE.Scene): THREE.Scene | null {
 }
 
 /** An effect composer the warm-up can find, so its pass shaders are compiled with the scene. */
-function Composer({ children }: { children: ReactElement | ReactElement[] }) {
+export function Composer({ children }: { children: ReactElement | ReactElement[] }) {
   const scene = useThree((st) => st.scene)
   return (
     <EffectComposer

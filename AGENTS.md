@@ -23,4 +23,5 @@ SuRaksha Mesh: a virtual V2X road-safety prototype for the MSIL × IIT Bombay E-
 - **3D layers sit apart in depth:** ground at 0, roads 0.04 to 0.2 m with polygon offsets, base earth at -1.5 m. Aerial cameras keep a near plane of about 6 m.
 - **Label synthetic data** wherever it is shown.
 - **Assets** live in `app/public/assets` with credits in `CREDITS.txt`. Satellite imagery is fetched at runtime, never committed.
-- Do not commit `.env*.local`, `public/mediapipe`, `public/draco` (copied at build).
+- **Lane advice must match the drive.** Advice in `world/scenarios.ts` has a kind (left, right, stay, slow, stop); `world/scenarios.test.ts` fails if your car changes lane without matching advice first.
+- Do not commit `.env*.local`, `public/mediapipe`, `public/draco` (copied at build), or footage in `app/test-videos` (gitignored; only its README is tracked).
