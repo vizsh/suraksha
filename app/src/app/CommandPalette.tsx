@@ -13,6 +13,7 @@ import { useAtmos } from '../world/atmos'
 import { useFilm } from '../world/film'
 import { useWeather } from '../sense/weather'
 import { STATE, StateGlyph } from '../product/bits'
+import { useAssistant } from '../assistant/Assistant'
 
 
 export function CommandPalette() {
@@ -66,6 +67,11 @@ export function CommandPalette() {
               </div>
               <Command.List className="max-h-[56vh] overflow-auto pb-2">
                 <Command.Empty className="px-4 py-6 text-[14px] text-ink-3">Nothing matches.</Command.Empty>
+                <Command.Group heading="Ask" className={group}>
+                  <Command.Item value="ask suraksha question chatbot assistant help" onSelect={run(() => useAssistant.getState().setOpen(true))} className={item}>
+                    Ask SuRaksha a question
+                  </Command.Item>
+                </Command.Group>
                 <Command.Group heading="Surfaces" className={group}>
                   {SURFACES.map((s) => (
                     <Command.Item key={s.href} value={`surface ${s.label} ${s.what}`} onSelect={run(() => go(s.href))} className={item}>

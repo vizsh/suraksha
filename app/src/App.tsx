@@ -3,6 +3,7 @@ import { Route, Switch } from 'wouter'
 import { Loading, WorldRoot } from './app/WorldRoot'
 import { useSim } from './world/store'
 import { CommandPalette } from './app/CommandPalette'
+import { Assistant } from './assistant/Assistant'
 
 const Landing = lazy(() => import('./pages/Landing'))
 const Twin = lazy(() => import('./surfaces/Twin'))
@@ -37,6 +38,7 @@ export default function App() {
             </Route>
           </Switch>
           <CommandPalette />
+          <Assistant />
         </Ready>
       </Suspense>
     </WorldRoot>
