@@ -316,6 +316,10 @@ export function HeroCanvas({ world, xray, className }: { world: World; xray: boo
 
 import { useTwinCam } from '../world/twinCam'
 import { shotAt, useFilm } from '../world/film'
+import { beatElapsed, useDemo } from '../world/demo'
+import { BEATS } from '../world/demoScript'
+import { blendPose, blendTime, shotPose, type Pose } from './demoCamera'
+import { Demo3D } from './Demo3D'
 
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2)
 const mix = (a: number, b: number, k: number) => a + (b - a) * k
@@ -370,11 +374,15 @@ function TwinCamera({ world }: { world: World }) {
   const focus = useTwinCam((s) => s.focus)
   const bus = useMemo(() => busFocus(world), [world])
   const film = useFilm((s) => s.on)
+  const demo = useDemo((s) => s.on)
+  // How it works: the beat the camera is flying for, where it flew from, and when
+  const fly = useRef({ beat: -1, shot: '', from: null as Pose | null, at: 0, dur: 1, shotAt: 0 })
+  const tmp = useMemo(() => [new THREE.Vector3(), new THREE.Vector3()], [])
   useEffect(() => {
     const c = ref.current
     if (!c) return
-    c.enabled = !film
-    if (film) return
+    c.enabled = !film && !demo
+    if (film || demo) return
     if (focus) {
       void c.setLookAt(focus[0] - 140, 120, focus[1] + 150, focus[0], 0, focus[1], true)
       return
@@ -382,12 +390,62 @@ function TwinCamera({ world }: { world: World }) {
     if (view === 'city') void c.setLookAt(bus[0] - 560, 430, bus[1] + 620, bus[0] + 40, 0, bus[1] - 40, true)
     if (view === 'corridor') void c.setLookAt(bus[0] - 210, 150, bus[1] + 230, bus[0] + 30, 0, bus[1] - 10, true)
     if (view === 'top') void c.setLookAt(bus[0], 900, bus[1] + 1, bus[0], 0, bus[1], true)
-  }, [view, focus, bus, film])
-  useFrame(() => {
+  }, [view, focus, bus, film, demo])
+  useFrame(({ camera, size }) => {
     const c = ref.current
     if (!c) return
     // development only: lets visual checks point the camera anywhere from the console
     if (import.meta.env.DEV) (window as unknown as { __twin?: unknown }).__twin = { controls: c, world }
+    const cam = camera as THREE.PerspectiveCamera
+    if (demo) {
+      // on wide screens the figures panel takes the right edge: centre the picture in what is left
+      const shift = size.width >= 768 ? 190 : 0
+      const v = cam.view
+      if (!shift && v?.enabled) cam.clearViewOffset()
+      else if (shift && (!v?.enabled || v.offsetX !== shift || v.fullWidth !== size.width || v.fullHeight !== size.height))
+        cam.setViewOffset(size.width, size.height, shift, 0, size.width, size.height)
+      const d = useDemo.getState()
+      if (d.loading || !d.facts) return
+      const b = BEATS[d.index]
+      const f = fly.current
+      const now = performance.now()
+      if (b.shot !== f.shot) {
+        f.shot = b.shot
+        f.shotAt = now
+      }
+      const pose = shotPose(b.shot, world, d.facts, simTime(), b.shot === 'pullout' || b.shot === 'carReveal' ? beatElapsed() : (now - f.shotAt) / 1000)
+      // a phone held upright sees a narrow slice: step back so the subject still fits across
+      const aspect = size.width / size.height
+      if (aspect < 1) {
+        const back = Math.pow(Math.min(2, 1 / aspect), 0.8)
+        for (let i = 0; i < 3; i++) pose[i] = pose[i + 3] + (pose[i] - pose[i + 3]) * back
+      }
+      if (d.beatStart !== f.beat) {
+        // a new beat: fly from wherever the camera is now
+        c.getPosition(tmp[0])
+        c.getTarget(tmp[1])
+        f.from = [tmp[0].x, tmp[0].y, tmp[0].z, tmp[1].x, tmp[1].y, tmp[1].z]
+        f.beat = d.beatStart
+        f.at = now
+        f.dur = blendTime(b.shot, Math.hypot(pose[0] - f.from[0], pose[1] - f.from[1], pose[2] - f.from[2]))
+      }
+      const k = (now - f.at) / 1000 / f.dur
+      const p = k < 1 && f.from ? blendPose(f.from, pose, k, b.shot !== 'rise') : pose
+      void c.setLookAt(...p, false)
+      // close-ups need a near plane of centimetres; the city needs metres
+      const near = Math.min(6, Math.max(0.25, Math.hypot(p[0] - p[3], p[1] - p[4], p[2] - p[5]) * 0.04))
+      if (Math.abs(cam.near - near) > 0.02) {
+        cam.near = near
+        cam.updateProjectionMatrix()
+      }
+      return
+    }
+    if (fly.current.beat !== -1 || cam.view?.enabled) {
+      fly.current = { beat: -1, shot: '', from: null, at: 0, dur: 1, shotAt: 0 }
+      cam.near = 6
+      cam.clearViewOffset()
+      cam.updateProjectionMatrix()
+    }
     if (film) {
       void c.setLookAt(...filmCamera(world, simTime()), false)
       return
@@ -416,6 +474,9 @@ function HoldBackground({ color }: { color: string }) {
 export function TwinCanvas({ world, xray, isolines, labels, className }: { world: World; xray: boolean; isolines: boolean; labels: boolean; className?: string }) {
   const focus = useMemo(() => busFocus(world), [world])
   const { time, rain, heat, lidar } = useAtmos()
+  // How it works: a clean sheet, the car ahead drawn as an x-ray while its sensors are shown
+  const demo = useDemo((s) => s.on)
+  const xrayScout = useDemo((s) => s.on && !s.loading && !!BEATS[s.index]?.xray)
   return (
     <Frame className={className}>
       <fog attach="fog" args={lidar ? [LIDAR_BG, 1600, 3400] : [SUN[time].fog, time === 'day' ? 1300 : 900, time === 'day' ? 3600 : 2600]} />
@@ -424,7 +485,8 @@ export function TwinCanvas({ world, xray, isolines, labels, className }: { world
       <PerspectiveCamera makeDefault fov={32} near={6} far={8000} position={[focus[0] - 560, 430, focus[1] + 620]} />
       <TwinCamera world={world} />
       <DayLight target={focus} time={time} />
-      <CityScene world={world} xray={xray} isolines={isolines} labels={labels} mode={time === 'day' ? 'day' : 'night'} dusk={time === 'dusk'} rain={rain} wet={rain} heat={heat} photoreal={time === 'day'} lidar={lidar} />
+      <CityScene world={world} xray={xray} isolines={isolines && !demo} labels={labels && !demo} fans={!demo} arcs={!demo} hideAgent={xrayScout ? 'scout' : undefined} mode={time === 'day' ? 'day' : 'night'} dusk={time === 'dusk'} rain={rain} wet={rain} heat={heat && !demo} photoreal={time === 'day'} lidar={lidar && !demo} />
+      {demo && <Demo3D world={world} />}
       <Post />
     </Frame>
   )

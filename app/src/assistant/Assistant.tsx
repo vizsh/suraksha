@@ -11,6 +11,7 @@ import { ask, type Reply } from './match'
 import { useSim } from '../world/store'
 import { simTime } from '../world/clock'
 import { useFilm } from '../world/film'
+import { useDemo } from '../world/demo'
 
 export const useAssistant = create<{ open: boolean; setOpen: (v: boolean) => void }>((set) => ({
   open: false,
@@ -130,6 +131,7 @@ export function Assistant() {
   const open = useAssistant((s) => s.open)
   const setOpen = useAssistant((s) => s.setOpen)
   const film = useFilm((s) => s.on)
+  const demo = useDemo((s) => s.on)
   const [path] = useLocation()
   const [msgs, setMsgs] = useState<Msg[]>([{ id: 0, from: 'bot', reply: { kind: 'intro' } }])
   const [draft, setDraft] = useState('')
@@ -166,7 +168,7 @@ export function Assistant() {
   // the phone app has its own tab bar at the bottom: sit above it there
   const lift = path === '/app' ? 'bottom-[96px] md:bottom-4' : 'bottom-4'
   const count = FACTS.length
-  if (film) return null
+  if (film || demo) return null
 
   return (
     <>

@@ -58,7 +58,7 @@ const merge = (gs: THREE.BufferGeometry[]) => {
 }
 
 /** Proportions of a car's side profile, in metres. */
-interface CarSpec {
+export interface CarSpec {
   L: number
   W: number
   sill: number // bottom edge of the body
@@ -78,6 +78,8 @@ interface CarSpec {
 const HATCH: CarSpec = { L: 3.85, W: 1.73, sill: 0.3, nose: 0.6, hood: 0.8, belt: 0.92, beltRear: 0.98, roof: 1.52, wsBase: 1.0, wsTop: 1.78, roofEnd: 0.38, glassEnd: 0.12, wheelR: 0.31, wheelZ: 0.32 }
 const SEDAN: CarSpec = { L: 4.45, W: 1.76, sill: 0.28, nose: 0.58, hood: 0.76, belt: 0.9, beltRear: 0.98, roof: 1.47, wsBase: 1.3, wsTop: 2.1, roofEnd: 1.05, glassEnd: 0.6, wheelR: 0.31, wheelZ: 0.31 }
 const SUV: CarSpec = { L: 4.4, W: 1.82, sill: 0.42, nose: 0.8, hood: 1.0, belt: 1.08, beltRear: 1.12, roof: 1.74, wsBase: 1.15, wsTop: 1.85, roofEnd: 0.2, glassEnd: 0.12, wheelR: 0.36, wheelZ: 0.32 }
+/** The car proportions, for anything that needs to place parts on a car (the x-ray in How it works). */
+export const CAR_SPECS = { hatch: HATCH, sedan: SEDAN, suv: SUV } as const
 
 /** A side profile (z forward, y up) extruded across the width with rounded edges, centred on x. */
 function extrudeSide(shape: THREE.Shape, width: number, bevel: number) {

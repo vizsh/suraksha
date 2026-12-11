@@ -11,6 +11,7 @@ import { seek, pause, play, resync, clockState, setScenario, momentLink } from '
 import { SCENARIOS } from '../world/scenarios'
 import { useAtmos } from '../world/atmos'
 import { useFilm } from '../world/film'
+import { useDemo } from '../world/demo'
 import { useWeather } from '../sense/weather'
 import { STATE, StateGlyph } from '../product/bits'
 import { useAssistant } from '../assistant/Assistant'
@@ -121,6 +122,16 @@ export function CommandPalette() {
                     className={item}
                   >
                     Film mode: play the six-shot flythrough for recording
+                  </Command.Item>
+                  <Command.Item
+                    value="how it works walkthrough explain sensors cloud technical demo narrated judges"
+                    onSelect={run(() => {
+                      go('/twin')
+                      useDemo.getState().start()
+                    })}
+                    className={item}
+                  >
+                    How it works: a narrated walkthrough, from the car's sensors to the warning
                   </Command.Item>
                   {(world?.scenario.beats ?? []).map(([t, label]) => (
                     <Command.Item key={t} value={`moment ${label}`} onSelect={run(() => seek(t))} className={item}>

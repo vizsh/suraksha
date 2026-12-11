@@ -67,7 +67,7 @@ const STATIC_OBSTACLE = new Set<HazardKind>([
   'stalled-vehicle',
   'waterlogging',
 ])
-const MOVING_GAP = 20_000 // a moving object unseen for 20 s is a new sighting
+export const MOVING_GAP = 20_000 // a moving object unseen for 20 s is a new sighting
 
 export const THRESHOLD = { notice: 0.12, potential: 0.35, confirm: 0.75, strong: 0.92, resolve: 0.2 }
 

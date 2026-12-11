@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TwinCanvas } from "../three/Canvases";
 import { useTwinCam, type TwinView } from "../world/twinCam";
 import { useSim } from "../world/store";
@@ -10,7 +10,9 @@ import { STATE, StateGlyph, stateLine } from "../product/bits";
 import { useAtmos, type TimeOfDay } from "../world/atmos";
 import { useFilm } from "../world/film";
 import { FilmOverlay } from "./Film";
-import { FilmSlateIcon } from "@phosphor-icons/react";
+import { useDemo } from "../world/demo";
+import { DemoOverlay } from "./Demo";
+import { FilmSlateIcon, GraduationCapIcon } from "@phosphor-icons/react";
 
 const VIEWS: [TwinView, string][] = [
   ["city", "City"],
@@ -42,6 +44,19 @@ export default function Twin() {
   const atmos = useAtmos();
   const film = useFilm((s) => s.on);
   const startFilm = useFilm((s) => s.start);
+  const demo = useDemo((s) => s.on);
+  const startDemo = useDemo((s) => s.start);
+  // leaving the page ends the walkthrough (and its voice); a remount in development does not
+  const alive = useRef(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      setTimeout(() => {
+        if (!alive.current) useDemo.getState().stop();
+      }, 0);
+    };
+  }, []);
   const list = [...threats].sort(
     (a, b) => RANK[a.state] - RANK[b.state] || b.confidence - a.confidence,
   );
@@ -55,7 +70,9 @@ export default function Twin() {
         labels={labels}
         className="absolute inset-0"
       />
-      {film ? (
+      {demo ? (
+        <DemoOverlay />
+      ) : film ? (
         <FilmOverlay />
       ) : (
         <>
@@ -111,6 +128,14 @@ export default function Twin() {
             >
               <FilmSlateIcon size={14} weight="bold" />
               Film mode
+            </button>
+            <button
+              onClick={startDemo}
+              title="A narrated walkthrough: the sensors in a car, the report it sends, the cloud that fuses it and the warning that reaches the car behind"
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap bg-live px-3 py-1.5 text-[13px] font-medium text-white hover:bg-[#185a91]"
+            >
+              <GraduationCapIcon size={14} weight="bold" />
+              How it works
             </button>
           </div>
 

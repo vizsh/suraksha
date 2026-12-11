@@ -76,6 +76,8 @@ export function CityScene({
   heat = false,
   own = false,
   lidar = false,
+  arcs = true,
+  hideAgent,
 }: {
   world: World
   mode?: SheetMode
@@ -95,6 +97,10 @@ export function CityScene({
   own?: boolean
   /** draw the city as the point cloud a roof scanner returns, instead of surfaces */
   lidar?: boolean
+  /** the arcs between cars that share a sighting */
+  arcs?: boolean
+  /** leave this vehicle out (How it works draws the car ahead as an x-ray instead) */
+  hideAgent?: string
 }) {
   const night = mode === 'night'
   const google = photoreal && !night && !lidar && !!GOOGLE_KEY
@@ -166,7 +172,7 @@ export function CityScene({
       )}
       {!lidar && <Hazards world={world} night={night} />}
       {isolines && <RiskTerraces world={world} />}
-      <Fleet world={world} night={night} rings={!driver} hide={driver ? waveFrom : undefined} />
+      <Fleet world={world} night={night} rings={!driver} hide={hideAgent ?? (driver ? waveFrom : undefined)} />
       <Suspense fallback={null}>
         <Walkers world={world} xray={xray} ambient={!driver || true} />
         {world.marks.barricade !== undefined && <BarricadeSet world={world} night={night} />}
@@ -175,7 +181,7 @@ export function CityScene({
       {rain && <Rain night={night} />}
       {heat && <NearMissHeat world={world} />}
       {fans && !lidar && <SensorFans world={world} />}
-      {!driver && <Arcs world={world} />}
+      {!driver && arcs && <Arcs world={world} />}
       <Markers labels={labels} mode={mode} driver={driver} own={own} />
     </group>
   )

@@ -1,5 +1,12 @@
 # Changelog
 
+## How it works: a narrated walkthrough of the technology (2026-12-12)
+
+- **How it works on the city twin.** A new button next to Film mode (and in the command palette) plays a narrated, captioned walkthrough over the live prototype, about four and a half minutes. The camera flies into the car ahead and shows it as an x-ray with its sensors lit one group at a time (cameras, radar, IMU, wheel speed, steering angle, GNSS, telematics, the CAN bus), watches its left camera catch the person behind the bus, shows the actual report it sends and its size, follows the report over MQTT to a cell tower and up to the SuRaksha cloud, lights the six stages there (ingest, map matching, association, fusion, relevance, push), brings in the oncoming car that confirms it, pushes the hazard to every connected car in the area, and ends in your car, warned 5.2 s before its own camera sees the person.
+- **Every number is computed.** The narration and the figures panel are filled from the engine: the fusion weights and the sum that confirms the hazard, the relevance decision for your car (distance, speed, time to reach it, stopping distance), how many cars receive it and why most stay quiet, the on-device gate, and the report's fields and size. Tests check the walkthrough against the engine.
+- **Data transparency, stated plainly:** frames are analysed on the device and dropped; only a short report leaves; nothing is sent when nothing is found; photos only when a person chooses to report one; how often each sensor is read.
+- **Controls:** pause and resume (Space), back and skip (arrow keys), mute (M), a voice menu that prefers natural Indian, British and American English voices, a clickable chapter bar, Esc to leave. Works on phones, by day and by night. See [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md).
+
 ## Lane advice your car follows, a 3D lane view, a voice switch that works, test footage (2026-12-11)
 
 - **Your car follows the lane advice.** In some scenarios the windshield said one lane while your car moved to the other, and some lane changes had no advice at all. Every scenario's advice now matches what the car does, and each piece of advice has a kind with its own sign on the windshield: chevrons to move left or right, straight arrows to stay in lane, amber arrows to slow, red bars to stop. A new test checks all five scenarios: every lane change is advised before it starts and in the same direction, nothing moves during "stay", "stop" brings the car to a halt, and "slow" slows it.

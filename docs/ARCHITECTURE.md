@@ -62,6 +62,8 @@ The in-dash lane view (`product/LaneView.tsx`) is its own small scene in a `Fram
 
 Each canvas renders only while on screen (IntersectionObserver), so several live views can share a page.
 
+**How it works** (`/twin`) is a narrated walkthrough played over the same twin. `world/howItWorks.ts` computes the story's facts by running the scripted reports through the engine, the relevance filter and the on-device gate; `world/demoScript.ts` turns them into narration; `world/demo.ts` directs it (it moves the shared clock only with pause, seek and play, and speaks through `sense/narrator.ts`); `three/demoCamera.ts` places the tower and the cloud stack and flies the camera; `three/Demo3D.tsx` draws the x-ray car, its sensors, the reports in flight and the cloud; `surfaces/Demo.tsx` is the overlay. See [HOW_IT_WORKS](HOW_IT_WORKS.md).
+
 ## Sync
 
 `sync/events.ts` keeps observations, manoeuvres, work orders and photo thumbnails:

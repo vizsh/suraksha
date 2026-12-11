@@ -34,6 +34,10 @@ Keys `0` to `6` switch surfaces. Every device follows the same scenario second a
 
 Record a full screen capture of this run as a backup.
 
+## Technical walkthrough
+
+When the jury asks how it actually works, open `/twin` and press **How it works**. A narrated walkthrough of about four and a half minutes follows one warning from the sensors in a car, through the report it sends and the cloud that fuses it, to the warning in the car behind, with every figure computed by the engine. Space pauses, the arrow keys go back and skip, M mutes, Esc leaves. Use Edge for the most natural voice. See [HOW_IT_WORKS](HOW_IT_WORKS.md).
+
 ## Deploy
 
 1. Import the repository on Vercel; root directory `app`.
